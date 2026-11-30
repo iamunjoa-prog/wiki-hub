@@ -402,7 +402,7 @@ export function DocEditPanel({
         <button className="btn primary block" disabled={changes.length === 0} onClick={onSubmit}>
           제출하기
         </button>
-        <span className="muted edit-panel-foot">승인 뒤 다음 배포에서 반영돼요. 제출하기 전까지는 이 PC에만 임시 저장돼요.</span>
+        <span className="muted edit-panel-foot">승인되면 잠시 뒤 반영돼요. 제출하기 전까지는 이 PC에만 임시 저장돼요.</span>
         {changes.length > 0 &&
           (askDiscard ? (
             <div className="form-actions">

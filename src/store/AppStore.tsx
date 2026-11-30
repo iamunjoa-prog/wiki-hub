@@ -37,6 +37,7 @@ import { buildCampaignUrl } from '../lib/campaignLink'
 import { fetchChatLogStatus, makeChatId, type ChatLogStatus } from '../lib/chatLog'
 import { ACCOUNT_NAME, hubKind } from '../lib/localHub'
 import { fetchProposals } from '../lib/proposeEdit'
+import type { Permission } from '../lib/review'
 import { requestPublicCheck } from '../lib/publicCheck'
 import {
   buildReflectDraft,
@@ -125,6 +126,8 @@ interface AppState {
   proposals: ProposalPr[] | null
   proposalsError: string | null
   proposalsLoading: boolean
+  /** 허브에서 승인·반려할 수 있는지 — 목록 응답이 정한다 */
+  proposalReview: Permission | null
   promotions: Promotion[]
   systems: SystemEntry[]
   systemRequests: SystemRequest[]
@@ -244,6 +247,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [proposals, setProposals] = useState<ProposalPr[] | null>(null)
   const [proposalsError, setProposalsError] = useState<string | null>(null)
   const [proposalsLoading, setProposalsLoading] = useState(false)
+  const [proposalReview, setProposalReview] = useState<Permission | null>(null)
   const [promotions, setPromotions] = useState<Promotion[]>(initialPromotions)
   /**
    * 시스템 목록은 팀 공유 파일 하나에 모인다 (로컬 허브가 읽고 쓴다).
@@ -756,7 +760,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     proposalsBusy.current = true
     setProposalsLoading(true)
     try {
-      setProposals(await fetchProposals())
+      const list = await fetchProposals()
+      setProposals(list.proposals)
+      setProposalReview(list.review)
       setProposalsError(null)
     } catch (err) {
       setProposalsError((err as Error).message)
@@ -936,6 +942,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     proposals,
     proposalsError,
     proposalsLoading,
+    proposalReview,
     promotions,
     systems,
     systemRequests,

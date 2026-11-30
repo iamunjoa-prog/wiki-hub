@@ -1,5 +1,6 @@
 import type { ProposalPr, PublicHit, WikiDoc } from '../types'
 import { throwIfPublicLeak } from './publicCheck'
+import type { Permission } from './review'
 
 export interface EditProposalResult {
   prUrl: string
@@ -110,10 +111,10 @@ export function editSubmitFailureText(err: unknown, admin: boolean): string {
   return admin && status ? `${text} · HTTP ${status}` : text
 }
 
-/** 허브가 올린 문서 PR 목록 — 진실의 원천은 GitHub 이다 */
-export async function fetchProposals(): Promise<ProposalPr[]> {
+/** 허브가 올린 문서 PR 목록 — 진실의 원천은 GitHub 이다. review 는 이 사람이 허브에서 승인·반려할 수 있는지 */
+export async function fetchProposals(): Promise<{ proposals: ProposalPr[]; review: Permission | null }> {
   const res = await fetch('/api/proposals')
-  const data = (await res.json().catch(() => ({}))) as { proposals?: ProposalPr[]; error?: string }
+  const data = (await res.json().catch(() => ({}))) as { proposals?: ProposalPr[]; review?: Permission; error?: string }
   if (!res.ok || !Array.isArray(data.proposals)) throw new Error(data.error || `HTTP ${res.status}`)
-  return data.proposals
+  return { proposals: data.proposals, review: data.review ?? null }
 }

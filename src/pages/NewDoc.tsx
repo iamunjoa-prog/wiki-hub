@@ -161,7 +161,7 @@ export function NewDoc() {
           <div className="panel">
             <div style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>
               <span>
-                새 문서 「{title.trim()}」(<b>{result.code}</b>)이 '대기 중'으로 올라갔습니다. 관리자가 승인(머지)하면 다음 배포 때 위키에
+                새 문서 「{title.trim()}」(<b>{result.code}</b>)이 '대기 중'으로 올라갔습니다. 관리자가 승인하면 잠시 뒤 위키에
                 새 문서로 보입니다.
               </span>
               <span className="muted">진행 상태는 내 요청 현황에서 볼 수 있습니다.</span>
@@ -353,7 +353,7 @@ export function NewDoc() {
 
             <div className="hint">
               문서 코드는 같은 서브메뉴의 다음 번호로 자동으로 매겨집니다. 제출하면 공개 저장소(GitHub)에 바로 올라갑니다. 반려돼도
-              기록은 지워지지 않습니다. 관리자가 승인(머지)하면 다음 배포 때 위키에 보입니다.
+              기록은 지워지지 않습니다. 관리자가 승인하면 잠시 뒤 위키에 보입니다.
             </div>
 
             {error && <div className="err">{error}</div>}

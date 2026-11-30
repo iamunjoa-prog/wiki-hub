@@ -162,7 +162,7 @@ export function SubmitEditDialog({
                   ? `문서가 그사이 v${stale.to}로 바뀌어, 고른 대로 최신 문서 위에 다시 얹었습니다. 아직 제출하지 않았습니다.`
                   : `문서가 그사이 v${stale.to}로 바뀌었습니다 (다른 제안이 먼저 승인됨). 내가 고친 ${titleList(stale.titles)} 장은 바뀌지 않아 최신 문서 위에 다시 얹었습니다. 아직 제출하지 않았습니다.`}
               </b>
-              <span className="banner-foot">이 화면의 위키 본문은 다음 배포 전까지 v{stale.from} 그대로입니다. 고칠 때는 v{stale.to} 기준으로 고칩니다.</span>
+              <span className="banner-foot">이 화면의 위키 본문은 새 내용이 배포되기 전까지 v{stale.from} 그대로입니다. 고칠 때는 v{stale.to} 기준으로 고칩니다.</span>
               <div className="form-actions">
                 <button className="btn sm" onClick={() => setShowTheirs((v) => !v)}>
                   {showTheirs ? '바뀐 곳 닫기' : '바뀐 곳 보기'}
@@ -231,7 +231,7 @@ export function SubmitEditDialog({
             <div className="banner warn" role="alert">
               <b>
                 문서가 그사이 {stale.to ? `v${stale.to}로 ` : ''}바뀌었습니다. 제출하지 않았고, 내 수정은 임시 저장돼 있습니다. 새 내용이 위키에 반영된
-                뒤(다음 배포 뒤) 다시 열어 제출해 주세요.
+                뒤(잠시 뒤 새로고침) 다시 열어 제출해 주세요.
               </b>
               <div className="form-actions">
                 <button className="btn sm" onClick={onClose}>
@@ -311,8 +311,8 @@ export function SubmitEditDialog({
           <div className="hint submit-after">
             <b>제출하면</b>
             <span>① 「대기 중」으로 내 요청에 올라갑니다</span>
-            <span>② 관리자가 확인하고 승인(머지)합니다</span>
-            <span>③ 승인되면 다음 배포 때 위키에 반영됩니다. 그 전까지 이 화면의 문서는 v{doc.version} 그대로입니다</span>
+            <span>② 관리자가 확인하고 승인합니다</span>
+            <span>③ 승인되면 잠시 뒤 위키에 반영됩니다. 그 전까지 이 화면의 문서는 v{doc.version} 그대로입니다</span>
           </div>
 
           {error && (
@@ -375,7 +375,7 @@ export function SubmitDoneDialog({
         </div>
         <div className="modal-body">
           <span>
-            {named} 수정 제안을 올렸습니다 · 대기 중. 관리자가 승인(머지)하면 다음 배포 때 위키에 반영됩니다. 지금 보이는 문서는 아직 그대로입니다.
+            {named} 수정 제안을 올렸습니다 · 대기 중. 관리자가 승인하면 잠시 뒤 위키에 반영됩니다. 지금 보이는 문서는 아직 그대로입니다.
           </span>
           <div className="form-actions" style={{ flexWrap: 'wrap' }}>
             <button className="btn primary" onClick={() => navigate('/requests')}>
@@ -385,9 +385,9 @@ export function SubmitDoneDialog({
               PR 보기 ↗
             </a>
             {session.role === 'admin' && (
-              <a className="btn" href={result.prUrl} target="_blank" rel="noreferrer">
-                PR에서 바로 머지하기 ↗
-              </a>
+              <button className="btn" onClick={() => navigate('/approvals')}>
+                승인 관리에서 확인
+              </button>
             )}
             <button className="btn" onClick={onClose}>
               문서로 돌아가기

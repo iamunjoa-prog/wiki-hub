@@ -12,7 +12,7 @@ import { useApp } from '../store/AppStore'
 import type { Engine, ProposalStatus } from '../types'
 
 function StatusTag({ status, doc }: { status: ProposalStatus; doc?: boolean }) {
-  // 문서 제안은 GitHub PR — 머지돼도 다음 배포 전까지는 화면에 안 나오므로 "승인됨"이라 쓰지 않는다
+  // 문서 제안은 GitHub PR — 승인 직후에는 배포가 끝나기 전일 수 있어 "승인됨" 대신 "머지됨"이라 쓴다
   if (doc) {
     if (status === 'approved') return <span className="tag ok">머지됨</span>
     if (status === 'rejected') return <span className="tag no">닫힘</span>

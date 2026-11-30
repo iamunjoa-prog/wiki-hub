@@ -5,7 +5,7 @@ import { useApp } from '../store/AppStore'
 import type { ProposalStatus } from '../types'
 
 /**
- * 문서 제안은 GitHub PR 의 상태다. 머지돼도 다음 배포 전에는 위키 화면에 안 나오므로
+ * 문서 제안은 GitHub PR 의 상태다. 승인 직후에는 배포가 끝나기 전이라
  * "반영됨"이 아니라 "머지됨"이라 쓴다.
  */
 function PrStatusTag({ status }: { status: ProposalStatus }) {
@@ -99,7 +99,7 @@ export function MyRequests() {
           <div>
             <div className="hint" style={{ margin: 12, display: 'flex', alignItems: 'center', gap: 10 }}>
               <span style={{ flex: 1 }}>
-                문서 제안은 GitHub PR 입니다. 머지돼도 <b>다음 배포 전까지는</b> 위키 화면에 반영되지 않습니다.
+                관리자가 승인하면 <b>잠시 뒤</b> 위키에 반영됩니다. 바로 안 보이면 새로고침해 주세요.
               </span>
               <button className="btn sm" disabled={proposalsLoading} onClick={() => void refreshProposals()}>
                 {proposalsLoading ? '읽는 중…' : '새로고침'}
