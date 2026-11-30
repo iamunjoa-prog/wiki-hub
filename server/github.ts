@@ -288,7 +288,7 @@ export async function createDocPR(
       `- 진입: ${VIA_LABEL[input.via]}`,
       '',
       ...(input.reason ? ['## 등록 사유', '', input.reason, ''] : []),
-      '내용을 확인하고 이상 없으면 머지해 주세요. 머지되면 다음 배포에서 위키에 반영됩니다.',
+      '내용을 확인하고 이상 없으면 머지해 주세요. 승인되면 잠시 뒤 위키에 반영됩니다.',
     ].join('\n'),
   })
 
@@ -561,7 +561,7 @@ export async function createEditPR(
       '',
       input.reason,
       '',
-      '내용을 확인하고 이상 없으면 머지해 주세요. 머지되면 다음 배포에서 위키에 반영됩니다.',
+      '내용을 확인하고 이상 없으면 머지해 주세요. 승인되면 잠시 뒤 위키에 반영됩니다.',
     ].join('\n'),
   })
 
