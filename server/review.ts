@@ -183,11 +183,7 @@ interface ChangedFile {
   patch?: string
 }
 
-/** createDocPR·createEditPR 이 붙이는 브랜치 이름 — 끝은 시각(36진수). 사람이 만든 docs/ 브랜치와 가른다 */
-const HUB_BRANCH = /^docs\/[a-z0-9-]+-[a-z0-9]{8,9}$/
-const HUB_FIRST_LINE = /^[^\n]*님이 위키 허브에서 (?:새 문서를|문서 수정을) 제안했습니다\./
-
-/** PR 하나를 읽어 허브가 만든 문서 제안인지 본다 — 목록 규칙(parseProposalPr)보다 좁게 본다 */
+/** PR 하나를 읽어 허브가 만든 문서 제안인지 본다 — 목록과 같은 규칙(parseProposalPr) */
 async function readProposal(repo: string, token: string, prNumber: number): Promise<{ pull: Pull; proposal: ProposalPr }> {
   let pull: Pull
   try {
@@ -197,16 +193,7 @@ async function readProposal(repo: string, token: string, prNumber: number): Prom
     throw err
   }
   const proposal = parseProposalPr(pull)
-  const sameRepo = Boolean(pull.head.repo?.full_name) && pull.head.repo?.full_name === pull.base.repo?.full_name
-  const title = proposal?.kind === 'new' ? /^새 문서: .+ \(.+\)$/ : /^문서 수정: .+ \(.+\)$/
-  if (
-    !proposal ||
-    !sameRepo ||
-    pull.base.ref !== 'main' ||
-    !HUB_BRANCH.test(pull.head.ref) ||
-    !title.test(pull.title) ||
-    !HUB_FIRST_LINE.test(pull.body ?? '')
-  )
+  if (!proposal)
     throw new ReviewError(404, 'not-proposal', '허브에서 올린 문서 제안이 아닙니다. GitHub 에서 확인해 주세요')
   return { pull, proposal }
 }

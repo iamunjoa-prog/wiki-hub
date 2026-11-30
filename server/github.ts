@@ -592,19 +592,28 @@ export interface PullJson {
   state?: string
   merged_at?: string | null
   created_at?: string
-  head?: { ref?: string }
+  head?: { ref?: string; repo?: { full_name?: string } | null }
+  base?: { ref?: string; repo?: { full_name?: string } | null }
 }
 
 const PR_FOOTER = '내용을 확인하고 이상 없으면 머지해 주세요.'
 
+/** createDocPR·createEditPR 이 붙이는 브랜치 이름 — 끝은 시각(36진수). 사람이 만든 docs/ 브랜치와 가른다 */
+const HUB_BRANCH = /^docs\/[a-z0-9-]+-[a-z0-9]{8,9}$/
+const HUB_FIRST_LINE = /^[^\n]*님이 위키 허브에서 (?:새 문서를|문서 수정을) 제안했습니다\./
+
 /**
- * PR JSON → 제안. 허브가 만든 PR 만 읽는다(브랜치가 `docs/` 로 시작).
+ * PR JSON → 제안. 허브가 만든 PR 만 읽는다(같은 저장소의 main 대상, 허브 브랜치 이름·제목·본문 첫 줄) — 목록·상세·승인이 같은 규칙이다.
  * PR 본문의 형식을 못 읽으면 추측해 채우지 않고 빈 값으로 둔다 — 화면은 "PR에서 확인"으로 떨어진다.
  */
 export function parseProposalPr(pr: PullJson): ProposalPr | null {
   const ref = pr.head?.ref ?? ''
-  if (!ref.startsWith('docs/') || typeof pr.number !== 'number' || !pr.html_url) return null
+  if (!HUB_BRANCH.test(ref) || typeof pr.number !== 'number' || !pr.html_url) return null
   const kind: ProposalPr['kind'] = ref.startsWith('docs/edit-') ? 'edit' : 'new'
+  const repo = pr.head?.repo?.full_name
+  const title = kind === 'new' ? /^새 문서: .+ \(.+\)$/ : /^문서 수정: .+ \(.+\)$/
+  if (!repo || repo !== pr.base?.repo?.full_name || pr.base.ref !== 'main') return null
+  if (!title.test(pr.title ?? '') || !HUB_FIRST_LINE.test(pr.body ?? '')) return null
   const text = (pr.body ?? '').replace(/\r\n?/g, '\n')
 
   const requestedBy = text.split('\n', 1)[0].match(/^(.+?)님이 /)?.[1].trim() ?? ''
