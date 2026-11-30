@@ -93,6 +93,36 @@ function slotOfAnchor(parts: string[], anchor: string | null): number | null {
   return j >= 0 ? j : null
 }
 
+/** `?edit=` 의 「모든 장 열기」 값 — 장 앵커는 `h-…`·`intro` 라 겹치지 않는다 */
+const EDIT_FULL = 'full'
+
+/** 한 번에 열 칸 — 적용대상 줄뿐인 머리말은 고칠 것이 보이지 않아 뺀다 */
+function openableSlots(parts: string[]): number[] {
+  return parts.flatMap((t, i) => (i === 0 && !sectionTitleOf(t) && !splitScope(t).body.trim() ? [] : [i]))
+}
+
+/** 위쪽 장들이 편집 칸으로 바뀌며 높이가 달라져도 읽던 장을 같은 자리에 둔다 — 편집 칸은 늦게 그려져서 잠시 지켜본다 */
+function keepPlace(box: HTMLElement | null) {
+  if (!box || box.scrollTop === 0) return
+  const top = () => box.getBoundingClientRect().top
+  const el = Array.from(box.querySelectorAll<HTMLElement>('section.doc-sec')).find((s) => s.getBoundingClientRect().bottom > top() + 96)
+  if (!el?.parentElement) return
+  const offset = el.getBoundingClientRect().top - top()
+  const watch = new ResizeObserver(() => {
+    box.scrollTop += el.getBoundingClientRect().top - top() - offset
+  })
+  // 사용자가 움직이기 시작하면 바로 놓는다
+  const events = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const
+  const stop = () => {
+    watch.disconnect()
+    events.forEach((e) => window.removeEventListener(e, stop, true))
+  }
+  watch.observe(el.parentElement)
+  // 누른 그 클릭·키 입력은 건너뛰고 듣는다
+  setTimeout(() => events.forEach((e) => window.addEventListener(e, stop, true)), 0)
+  setTimeout(stop, 2000)
+}
+
 /** 편집 바 「임시 저장 10:42」 — 24시간 표기 */
 const timeLabel = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 const LEAVE_SAVED = '고친 내용을 임시 저장했어요. 문서를 다시 열면 이어서 고칠 수 있어요.'
@@ -314,7 +344,8 @@ function WikiDocPage() {
       const ks = slotKeys(ps)
       const fromKeys = (opts.keys ?? []).map((k) => ks.indexOf(k)).filter((i) => i >= 0)
       const at = slotOfAnchor(ps, opts.anchor ?? null)
-      setOpen(fromKeys.length ? fromKeys : at !== null ? [at] : opts.anchor === 'all' ? [0] : [])
+      const picked = at !== null ? [at] : opts.anchor === 'all' ? [0] : []
+      setOpen(fromKeys.length ? fromKeys : opts.anchor === EDIT_FULL ? openableSlots(ps) : picked)
       lastSaved.current = snap(ps.join('\n'), opts.reason ?? '')
       setSave({ state: 'idle' })
     },
@@ -546,7 +577,10 @@ function WikiDocPage() {
             e.preventDefault()
             // 접는 목차를 먼저 닫고 줄어든 화면에서 위치를 잰다 — 반대로 하면 목차 높이만큼 지나쳐 멈춘다
             onPick?.()
-            requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+            // 편집 칸으로 열린 장은 제목 id 가 없다 — 그 장 칸으로 간다
+            requestAnimationFrame(() =>
+              (document.getElementById(id) ?? document.getElementById(`sec-${slotOfAnchor(slots, id)}`))?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+            )
           }}
         >
           {h.text}
@@ -562,6 +596,15 @@ function WikiDocPage() {
       setOpen((o) => (o.includes(i) ? o : [...o, i]))
       setEditParam(anchor, true)
     } else setEditParam(anchor, false)
+  }
+  const allOpen = Boolean(parts) && raw !== 'all' && openableSlots(slots).every((i) => open.includes(i))
+  /** 편집 바 [전체 열기] — 고친 글(parts)은 그대로 두고 닫힌 장만 마저 연다 */
+  const openAll = () => {
+    if (!parts) return
+    keepPlace(contentRef.current)
+    setOpen(openableSlots(parts))
+    if (raw === 'all') setRaw(false)
+    setEditParam(EDIT_FULL, true)
   }
   const exitEdit = () => {
     setExitAsk(false)
@@ -611,6 +654,9 @@ function WikiDocPage() {
             </b>
             <span className={`mono edit-bar-save${save.state === 'failed' ? ' err' : ''}`}>{saveLabel}</span>
             <span className="edit-bar-gap" />
+            <button className="btn sm" disabled={allOpen} onClick={openAll} title="모든 장을 편집 칸으로 열어요 — 고친 내용은 그대로예요">
+              전체 열기
+            </button>
             <button className="btn sm" aria-pressed={!showMarks} onClick={() => setShowMarks((v) => !v)}>
               {showMarks ? '바뀐 곳 표시 끄기' : '바뀐 곳 표시 켜기'}
             </button>
@@ -704,6 +750,11 @@ function WikiDocPage() {
                   ✎ 고치기
                 </button>
               )}
+              {!editing && (
+                <button className="btn sm" onClick={() => setEditParam(EDIT_FULL, false)} title="모든 장을 한 번에 열어 고쳐요">
+                  ✎ 전체 고치기
+                </button>
+              )}
               {/* 오른쪽 칸이 접히는 좁은 폭에서만 — 넓은 화면은 문서 정보 카드 아래 버튼을 쓴다 */}
               {!editing && (
                 <button className="btn sm doc-ask-inline" onClick={askDoc}>
@@ -790,6 +841,8 @@ function WikiDocPage() {
                           text={text}
                           baseText={baseText}
                           preamble={preamble}
+                          // 한 번에 여러 칸이 열릴 때는 맨 아래 칸이 커서를 가져가지 않게
+                          autoFocus={editParam !== EDIT_FULL}
                           mode={raw ? 'raw' : 'blocks'}
                           showMarks={showMarks}
                           renderMd={renderMd}
