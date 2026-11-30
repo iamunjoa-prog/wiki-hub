@@ -163,6 +163,7 @@ export const SectionEditor = memo(function SectionEditor({
   text,
   baseText,
   preamble,
+  autoFocus,
   mode,
   showMarks,
   renderMd,
@@ -182,6 +183,8 @@ export const SectionEditor = memo(function SectionEditor({
   /** 편집을 시작할 때의 이 장 — 되돌리기·바뀐 곳 칠 기준. 새로 생긴 장이면 null */
   baseText: string | null
   preamble: boolean
+  /** 원문 칸을 열면서 커서를 둘지 — 칸이 열리거나 모양을 바꿀 때의 값만 본다 */
+  autoFocus: boolean
   mode: 'blocks' | 'raw'
   showMarks: boolean
   renderMd: (text: string, preamble: boolean) => ReactNode
@@ -197,8 +200,10 @@ export const SectionEditor = memo(function SectionEditor({
   const area = useRef<HTMLTextAreaElement>(null)
   const undo = useUndo(text)
   // 열자마자 쓸 수 있게 하되 화면은 움직이지 않는다 — 읽던 자리에서 스크롤 0 (doc-editing 2절 ①)
+  const focusOnOpen = useRef(autoFocus)
+  focusOnOpen.current = autoFocus
   useEffect(() => {
-    if (mode === 'raw') area.current?.focus({ preventScroll: true })
+    if (mode === 'raw' && focusOnOpen.current) area.current?.focus({ preventScroll: true })
   }, [mode])
   // 줄이 접혀도 다 보이게 글 높이만큼 늘린다 — 화면의 3/4 를 넘으면 칸 안에서 스크롤
   useEffect(() => {
