@@ -177,11 +177,12 @@ export class GitHubApiError extends Error {
   }
 }
 
-async function gh(path: string, token: string, init?: RequestInit) {
+export async function gh(path: string, token: string, init?: RequestInit) {
   const res = await fetch(`${API}${path}`, {
     ...init,
     headers: {
-      Authorization: `Bearer ${token}`,
+      // 빈 토큰은 공개 자료를 익명으로 읽는다(server/review.ts 검사 결과)
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       Accept: 'application/vnd.github+json',
       'X-GitHub-Api-Version': '2022-11-28',
       'User-Agent': 'wiki-hub-new-doc',
@@ -205,7 +206,7 @@ const slugify = (code: string) => code.toLowerCase()
 // ── 새 문서·수정 PR이 함께 쓰는 조각 ───────────────────────────────────────────
 
 /** 한글 경로용 — 슬래시는 살린다 */
-const encodePath = (path: string) => encodeURIComponent(path).replace(/%2F/g, '/')
+export const encodePath = (path: string) => encodeURIComponent(path).replace(/%2F/g, '/')
 
 /** main의 현재 커밋 SHA */
 async function baseSha(repo: string, token: string): Promise<string> {
@@ -583,7 +584,7 @@ export interface ProposalPr {
   requestedAt: string
 }
 
-interface PullJson {
+export interface PullJson {
   number?: number
   html_url?: string
   title?: string
