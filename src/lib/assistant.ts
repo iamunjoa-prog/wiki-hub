@@ -822,7 +822,7 @@ function knowledgeEditReply(query: string, kind: KnowledgeEditKind): AssistantRe
   const lines = [
     '위키 문서는 대화로 바로 고칠 수 없고, 화면에서 제출합니다.',
     ...(kind === 'new' ? [newLine, fixLine] : [fixLine, newLine]),
-    '· 제출하면 GitHub PR이 열리고, 관리자가 머지한 뒤 다음 배포에서 위키에 반영됩니다.',
+    '· 제출한 뒤 관리자가 승인하면 잠시 뒤 위키에 반영됩니다.',
   ]
   if (kind === 'new' && category) lines.push(`· 새 문서 화면의 카테고리 칸에서 **${category}** 메뉴를 고르시면 됩니다.`)
   // 정정만 들은 값은 문서가 고쳐지기 전까지 근거가 아니다 — 고친 척하지 않는다

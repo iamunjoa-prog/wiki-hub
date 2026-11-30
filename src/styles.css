@@ -1655,6 +1655,38 @@ body.resizing-x { cursor: col-resize; user-select: none; }
 .approve-item .who { font-size: 11.5px; color: var(--muted); }
 .approve-item.on { background: var(--surface); box-shadow: inset 2px 0 0 var(--text); color: var(--text); }
 .approve-detail { flex: 1; min-width: 0; padding: 14px; overflow: auto; display: flex; flex-direction: column; gap: 12px; }
+.review-notice { flex: none; margin: 10px; }
+.banner.ok { border-color: var(--ok); color: var(--text); }
+/* 문서 제안 상세 — 본문만 스크롤하고 승인·반려 줄은 늘 아래에 보인다 */
+.approve-detail.review { padding: 0; gap: 0; overflow: hidden; }
+.review-body { flex: 1; min-height: 0; overflow: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px; container-type: inline-size; }
+.review-body > * { flex: none; }
+.review-foot { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--border); word-break: keep-all; }
+.review-link { margin-left: auto; font-size: 12px; color: var(--muted); text-decoration: underline; text-underline-offset: 2px; }
+.review-info { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 12px; margin: 0; overflow-wrap: anywhere; }
+.review-info dd { margin: 0; white-space: pre-wrap; }
+.review-preview { padding: 14px; border: 1px solid var(--border); }
+.chg { display: flex; flex-direction: column; gap: 8px; }
+.chg-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.chg-hunk { border: 1px solid var(--border); }
+.chg-title { padding: 8px 10px; border-bottom: 1px solid var(--border); background: var(--surface-subtle); }
+.chg-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.chg-row .diff-line { word-break: keep-all; overflow-wrap: anywhere; min-height: 25px; }
+.chg-row mark { color: inherit; font-weight: 700; background: var(--highlight); }
+.chg-sides > div { padding: 4px 10px; border-bottom: 1px solid var(--rowsep); }
+.chg-skip { padding: 1px 10px; font-size: 12px; color: var(--muted); }
+.chg-gap { align-self: flex-start; border: 0; background: none; padding: 2px 0; font: 12.5px var(--mono); color: var(--muted); text-decoration: underline; text-underline-offset: 2px; }
+@container (max-width: 640px) {
+  .chg-row { grid-template-columns: minmax(0, 1fr); }
+  .chg-row .diff-line.pad, .chg-row .diff-line.ctx + .diff-line.ctx, .chg-sides { display: none; }
+  .chg-row .diff-line.del::before { content: '이전 · '; color: var(--danger); }
+  .chg-row .diff-line.add::before { content: '수정 · '; color: var(--ok); }
+}
+@media (max-width: 760px) {
+  .approve-split { flex-direction: column; }
+  .approve-list { width: auto; max-height: 28vh; border-right: 0; border-bottom: 1px solid var(--border); }
+  .review-link { margin-left: 0; } /* 떠 있는 [묻기]에 가리지 않게 */
+}
 
 /* ---------- handoff ---------- */
 

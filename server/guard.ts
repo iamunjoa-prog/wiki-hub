@@ -126,6 +126,11 @@ export const RATE_CHECK: RateRule = { name: 'check', limit: 30, windowSeconds: 6
 /** 편집 진입 때 최신 버전 조회 — 장을 여러 번 열고 닫아도 걸리지 않게, GitHub 읽기 한도는 지키게 */
 export const RATE_DOC_VERSION: RateRule = { name: 'docVersion', limit: 30, windowSeconds: 60 }
 
+/** 제안 상세 — 한 번에 GitHub 읽기를 여러 번 한다 */
+export const RATE_PROPOSAL_DETAIL: RateRule = { name: 'proposalDetail', limit: 60, windowSeconds: 60 }
+/** 승인·반려 — 밀린 제안을 몰아서 처리해도 걸리지 않을 만큼 */
+export const RATE_REVIEW: RateRule = { name: 'review', limit: 30, windowSeconds: 60 }
+
 /** 배포가 넣어 주는 접속 IP — Vercel 은 이 헤더를 자기 값으로 덮어써서 요청자가 꾸밀 수 없다 */
 export function clientIp(forwardedFor: string | null | undefined, realIp: string | null | undefined): string {
   return forwardedFor?.split(',')[0].trim() || realIp?.trim() || 'unknown'

@@ -39,11 +39,11 @@ import {
   docVersionReply,
   EditError,
   editErrorBody,
-  listProposalPrs,
   parseCreateDocInput,
   parseEditDocInput,
   PublicLeakError,
 } from './github.js'
+import { decideProposalReply, proposalDetailReply, proposalListReply, type Reply } from './review.js'
 import { hitCounts, loadPrivateTerms, parsePublicCheckInput, publicLeaks, searchGuardRules } from './publicCheck.js'
 import {
   isShared,
@@ -1204,27 +1204,44 @@ export function cliBridge(): Plugin {
         }
       })
 
-      // 문서 제안 목록 — GitHub PR 에서 읽는다
+      // 문서 제안 목록·상세·승인·반려 — 배포 api/proposals.ts 와 같은 함수(server/review.ts). 로컬은 로그인이 없어 승인·반려는 403
       server.middlewares.use('/api/proposals', async (req, res) => {
-        if (req.method !== 'GET') {
+        if (req.method !== 'GET' && req.method !== 'POST') {
           res.statusCode = 405
           res.end()
           return
         }
-        if (blockedRead(req, res)) return
+        let body = ''
+        if (req.method === 'POST') {
+          const read = await readGuardedBody(req, res, MAX_FORM_BYTES)
+          if (read === null) return
+          body = read
+        } else if (blockedRead(req, res)) return
         res.setHeader('Content-Type', 'application/json; charset=utf-8')
-        if (!githubToken) {
-          res.statusCode = 503
-          res.end(JSON.stringify({ error: 'GITHUB_TOKEN이 설정되지 않아 제안 목록을 읽을 수 없습니다 (.env.local)' }))
-          return
+        res.setHeader('Cache-Control', 'no-store')
+        const viewer = { where: 'local' as const }
+        const options = {
+          token: githubToken,
+          env: hubEnv,
+          onError: (message: string) => log.error(`[cli-bridge] proposals ${message}`),
         }
-        try {
-          res.end(JSON.stringify({ proposals: await listProposalPrs({ token: githubToken, env: { ...process.env, ...env } }) }))
-        } catch (err) {
-          log.error(`[cli-bridge] proposals ${(err as Error).message}`)
-          res.statusCode = 502
-          res.end(JSON.stringify({ error: (err as Error).message }))
+        let reply: Reply<unknown>
+        if (req.method === 'POST') {
+          let raw: unknown
+          try {
+            raw = JSON.parse(body || '{}')
+          } catch {
+            res.statusCode = 400
+            res.end(JSON.stringify({ error: '요청 형식이 올바르지 않습니다' }))
+            return
+          }
+          reply = await decideProposalReply(raw, viewer, options)
+        } else {
+          const number = new URL(req.url ?? '/', 'http://localhost').searchParams.get('number')
+          reply = number === null ? await proposalListReply(viewer, options) : await proposalDetailReply(number, viewer, options)
         }
+        res.statusCode = reply.status
+        res.end(JSON.stringify(reply.body))
       })
 
       // 편집 진입 때 main 의 최신 버전·본문 — 배포 api/proposeEdit.ts 의 GET(vercel.json rewrites)과 같은 함수로 같은 응답을 만든다
