@@ -1,18 +1,9 @@
 import { useMemo, useState } from 'react'
 import { TopBar } from '../components/AppShell'
 import { ScheduleEmptyState, ScheduleNotice, ScheduleSourceActions } from '../components/ScheduleSource'
-import {
-  dayCount,
-  diffWithPrev,
-  isNewSlot,
-  kindLabel,
-  massCount,
-  runRows,
-  slotsOf,
-  type Slot,
-} from '../lib/btvRail'
+import { dayCount, diffWithPrev, isNewSlot, kindLabel, runRows, slotsOf, type Slot } from '../lib/btvRail'
 import { defaultIndex, kstToday, md, monthGroups, monthKey, monthLabel, useSchedule } from '../lib/scheduleApi'
-import { SLOT_LIMIT, SLOT_ZONES, zoneFill, zoneLabel, type BtvLiveDay, type SlotZone } from '../lib/scheduleLive'
+import { SLOT_ZONES, zoneLabel, type BtvLiveDay } from '../lib/scheduleLive'
 
 const dowClass = (dow: string) => (dow === '일' ? 'sun' : dow === '토' ? 'sat' : '')
 
@@ -21,28 +12,21 @@ function SlotCard({ slot, isNew }: { slot: Slot; isNew: boolean }) {
     <li className={`rail-card k-${slot.kind}${slot.kind === 'target' ? ' targeted' : ''}`} title={slot.raw}>
       <span className="rail-order">{slot.order}</span>
       <div className="rail-body">
-        <div className="rail-name">{slot.name}</div>
-        <div className="rail-meta">
+        {/* 타겟·매스는 색만으로 가리지 않도록 이름 위에 글자 배지로 먼저 보여 준다 */}
+        <div className="rail-top">
           <span className={`rail-kind k-${slot.kind}`}>
             {kindLabel[slot.kind]}
             {slot.reach && ` · ${slot.reach}`}
           </span>
-          {slot.period && <span className="mono muted">{slot.period}</span>}
           {slot.kind === 'target' && <span className="rail-only">매스 미노출</span>}
           {isNew && <span className="rail-new">신규</span>}
         </div>
-      </div>
-    </li>
-  )
-}
-
-/** 시트 중간 빈칸 — 순번은 차지하지만 아무것도 안 걸린 자리라, 당겨 붙이지 않고 그대로 보여 준다 */
-function EmptySlot({ order }: { order: number }) {
-  return (
-    <li className="rail-card empty" title="시트에서 이 순번이 비어 있습니다">
-      <span className="rail-order">{order}</span>
-      <div className="rail-body">
-        <div className="rail-name">빈 자리</div>
+        <div className="rail-name">{slot.name}</div>
+        {slot.period && (
+          <div className="rail-meta">
+            <span className="mono muted">{slot.period}</span>
+          </div>
+        )}
       </div>
     </li>
   )
@@ -81,7 +65,7 @@ function Timeline({
               key={d.date}
               className={`tl-date${di === index ? ' on' : ''} ${dowClass(d.dow)}`}
               onClick={() => onPick(di)}
-              title={`${md(d.date)} ${d.dow} · ${dayCount(d)}건`}
+              title={`${md(d.date)} ${d.dow}`}
               style={{ gridColumn: col + 2 }}
             >
               {Number(d.date.slice(8))}
@@ -92,8 +76,9 @@ function Timeline({
 
       {rows.map((row) => (
         <div key={row.key} className={`tl-row z-${row.zone}`} style={{ gridTemplateColumns: cols }}>
-          <span className="tl-name" title={row.name}>
+          <span className="tl-name" title={row.kind === 'target' ? `[타겟] ${row.name}` : row.name}>
             <i className={`tl-dot z-${row.zone}`} aria-hidden />
+            {row.kind === 'target' && <span className="tl-kind">타겟</span>}
             <span className="nav-ellipsis">{row.name}</span>
           </span>
           {cursor >= 0 && <i className="tl-cursor" style={{ gridColumn: cursor + 2 }} aria-hidden />}
@@ -101,13 +86,16 @@ function Timeline({
             <button
               key={run.from}
               className={`tl-bar z-${row.zone}${row.kind === 'target' ? ' targeted' : ''}`}
-              style={{ gridColumn: `${run.from + 2} / ${run.to + 3}` }}
+              // 커서가 1행을 차지해 자동 배치되면 막대가 다음 줄로 밀린다 — 행을 못박는다
+              style={{ gridColumn: `${run.from + 2} / ${run.to + 3}`, gridRow: 1 }}
               onClick={() => onPick(dayIndexes[run.from])}
-              title={`${row.name} · ${md(days[dayIndexes[run.from]].date)}~${md(days[dayIndexes[run.to]].date)} (${
+              title={`${row.kind === 'target' ? '[타겟] ' : ''}${row.name} · ${md(days[dayIndexes[run.from]].date)}~${md(days[dayIndexes[run.to]].date)} (${
                 run.to - run.from + 1
               }일)`}
             >
-              <span className="tl-bar-days">{run.to - run.from + 1}일</span>
+              <span className="tl-bar-days">
+                {row.kind === 'target' ? `타겟 ${run.to - run.from + 1}일` : `${run.to - run.from + 1}일`}
+              </span>
             </button>
           ))}
         </div>
@@ -119,7 +107,6 @@ function Timeline({
 export function BtvSchedule() {
   const state = useSchedule('btv')
   const [mode, setMode] = useState<'day' | 'span'>('day')
-  const limits = state.data?.limits ?? SLOT_LIMIT
 
   return (
     <>
@@ -127,9 +114,6 @@ export function BtvSchedule() {
       <div className="content flush sheetzone btv-page">
         <div className="panel-head" style={{ background: 'var(--surface)', flex: 'none' }}>
           <span className="tag solid">Today B tv 스케줄링</span>
-          <span className="mono muted" style={{ fontSize: 10.5 }}>
-            콘텐츠 앞 {limits.pre} · 콘텐츠 {limits.lib} · 콘텐츠 뒤 {limits.post} 노출 정책
-          </span>
           <div className="btv-seg" style={{ marginLeft: 'auto' }}>
             <button className={mode === 'day' ? 'on' : ''} onClick={() => setMode('day')}>
               하루 레일
@@ -143,7 +127,7 @@ export function BtvSchedule() {
         <ScheduleNotice state={state} />
 
         {state.data && state.data.days.length > 0 ? (
-          <BtvBody days={state.data.days} limits={limits} mode={mode} />
+          <BtvBody days={state.data.days} mode={mode} />
         ) : state.data ? (
           <div className="panel sched-state">원본 시트에 읽을 수 있는 날짜가 없습니다.</div>
         ) : (
@@ -154,15 +138,7 @@ export function BtvSchedule() {
   )
 }
 
-function BtvBody({
-  days,
-  limits,
-  mode,
-}: {
-  days: BtvLiveDay[]
-  limits: Record<SlotZone, number>
-  mode: 'day' | 'span'
-}) {
+function BtvBody({ days, mode }: { days: BtvLiveDay[]; mode: 'day' | 'span' }) {
   const today = kstToday()
   /** 고른 날짜 — 인덱스 대신 날짜로 들고 있어 새로고침으로 목록이 바뀌어도 같은 날을 지킨다 */
   const [picked, setPicked] = useState<string | null>(null)
@@ -174,7 +150,6 @@ function BtvBody({
   const month = monthKey(day.date)
 
   const diff = useMemo(() => diffWithPrev(days, index), [days, index])
-  const mass = useMemo(() => massCount(day), [day])
   const groups = useMemo(() => monthGroups(dates), [dates])
   const visible = useMemo(
     () => days.map((d, i) => ({ d, i })).filter(({ d }) => monthKey(d.date) === month),
@@ -182,7 +157,7 @@ function BtvBody({
   )
   const dayIndexes = useMemo(() => visible.map((v) => v.i), [visible])
 
-  const zones = SLOT_ZONES.map((z) => ({ zone: z, slots: slotsOf(day, z), fill: zoneFill(day[z], limits[z]) }))
+  const zones = SLOT_ZONES.map((z) => ({ zone: z, slots: slotsOf(day, z) }))
 
   const pick = (i: number) => setPicked(days[i].date)
 
@@ -210,32 +185,24 @@ function BtvBody({
             </span>
           ))}
         </div>
-        <div className="btv-day-cap mono muted">막대 = 전체 편성 · 숫자 = 매스 기준</div>
         <div className="btv-day-list">
-          {visible.map(({ d, i }) => {
-            const m = massCount(d)
-            return (
-              <button
-                key={d.date}
-                className={`btv-day${i === index ? ' on' : ''}${dayCount(d) === 0 ? ' idle' : ''}`}
-                onClick={() => pick(i)}
-              >
-                <span className="btv-day-date">
-                  {md(d.date)}
-                  <em className={dowClass(d.dow)}>{d.dow}</em>
-                </span>
-                <span className="btv-day-bars" aria-hidden>
-                  {SLOT_ZONES.map((z) => (
-                    <i key={z} className={`bar z-${z}`} style={{ width: d[z].filter(Boolean).length * 5 }} />
-                  ))}
-                </span>
-                <span className="btv-day-n mono" title={`매스 ${m.total} · 전체 ${dayCount(d)}`}>
-                  {m.total}
-                </span>
-                {d.date === today && <span className="btv-today">오늘</span>}
-              </button>
-            )
-          })}
+          {visible.map(({ d, i }) => (
+            <button
+              key={d.date}
+              className={`btv-day${i === index ? ' on' : ''}${dayCount(d) === 0 ? ' idle' : ''}`}
+              onClick={() => pick(i)}
+            >
+              <span className="btv-day-date">
+                {md(d.date)}
+                <em className={dowClass(d.dow)}>{d.dow}</em>
+              </span>
+              {/* 개수로 읽히지 않게 막대 대신 편성된 구간만 점으로 짚는다 */}
+              <span className="btv-day-bars" aria-hidden>
+                {SLOT_ZONES.map((z) => slotsOf(d, z).length > 0 && <i key={z} className={`tl-dot z-${z}`} />)}
+              </span>
+              {d.date === today && <span className="btv-today">오늘</span>}
+            </button>
+          ))}
         </div>
       </aside>
 
@@ -256,27 +223,10 @@ function BtvBody({
             </h1>
             <p className="mono muted">
               {mode === 'day'
-                ? `${day.date.slice(0, 4)}년 · 이 날 홈 Today B tv 레일에 1번부터 왼쪽 → 오른쪽으로 넘겨가며 노출됩니다 · 타겟 ${mass.targetOnly}건을 뺀 매스 기준 ${mass.total}개`
-                : '가로는 날짜, 세로는 배너입니다. 빗금 막대는 타겟 배너라 매스 화면에는 안 나옵니다'}
+                ? `${day.date.slice(0, 4)}년 · 이 날 홈 Today B tv 레일에 1번부터 왼쪽 → 오른쪽으로 넘겨가며 노출됩니다 · 타겟 배너는 대상 고객에게만 보입니다`
+                : "가로는 날짜, 세로는 배너입니다. '타겟' 표시가 붙은 빗금 막대는 대상 고객에게만 보이는 타겟 배너입니다"}
             </p>
           </div>
-          {mode === 'day' && (
-            <div className="btv-counts">
-              {zones.map(({ zone, fill }) => (
-                <div key={zone} className="btv-count">
-                  <b>
-                    {mass[zone]}
-                    <i>/{fill.filled}</i>
-                  </b>
-                  <span>{zoneLabel[zone]}</span>
-                </div>
-              ))}
-              <div className="btv-count strong" title="타겟 배너는 추출 모수에게만 나가므로 제외한 수">
-                <b>{mass.total}</b>
-                <span>매스 기준 노출</span>
-              </div>
-            </div>
-          )}
         </header>
 
         {mode === 'span' ? (
@@ -296,29 +246,18 @@ function BtvBody({
 
             {/* 실제 레일이 좌→우로 넘어가므로 화면도 앞 배너 | 콘텐츠 | 뒤 배너 3열로 눕힌다 */}
             <div className="btv-lanes">
-              {zones.map(({ zone, slots, fill }) => (
+              {zones.map(({ zone, slots }) => (
                 <div key={zone} className={`btv-lane z-${zone}`}>
                   <div className="btv-zone-head">
                     <span className="label strong">{zoneLabel[zone]}</span>
-                    <span
-                      className={`mono muted${fill.over > 0 ? ' over' : ''}`}
-                      title={`매스 ${mass[zone]} · 빈 순번 ${fill.gaps.join(', ') || '없음'}`}
-                    >
-                      정책 최대 {fill.limit} · 현재 {fill.filled}
-                      {fill.over > 0 && ` (초과 ${fill.over})`}
-                    </span>
                   </div>
                   {slots.length === 0 ? (
                     <div className="btv-zone-empty">편성 없음</div>
                   ) : (
                     <ol className="rail-cards lane">
-                      {slots.map((s, i) =>
-                        s ? (
-                          <SlotCard key={`${zone}-${i}`} slot={s} isNew={isNewSlot(diff.added, s)} />
-                        ) : (
-                          <EmptySlot key={`${zone}-${i}`} order={i + 1} />
-                        ),
-                      )}
+                      {slots.map((s) => (
+                        <SlotCard key={`${zone}-${s.order}`} slot={s} isNew={isNewSlot(diff.added, s)} />
+                      ))}
                     </ol>
                   )}
                 </div>

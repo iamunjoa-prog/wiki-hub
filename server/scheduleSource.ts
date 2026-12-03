@@ -3,7 +3,6 @@ import * as tls from 'node:tls'
 import { readBigBannerSheetUrl, readBtvSheetUrl } from './env.js'
 import {
   parseSlotText,
-  SLOT_LIMIT,
   type BigBannerLiveDay,
   type BigBannerLiveSlot,
   type BigBannerScheduleResponse,
@@ -229,7 +228,7 @@ const isBlank = (s: string | undefined) => !s?.trim() || /^#(REF!|N\/A|VALUE!|NA
 
 const norm = (s: string | undefined) => (s ?? '').replace(/\s+/g, ' ').trim()
 
-/** 뒤쪽 빈칸은 순번이 아니라 남는 칸이다 — 중간 빈칸만 위치를 지킨다 */
+/** 뒤쪽 빈칸은 순번이 아니라 남는 칸이다 — 중간 빈칸만 위치를 지킨다 (빅배너만 쓴다) */
 function trimTail<T>(list: (T | null)[]): (T | null)[] {
   let end = list.length
   while (end > 0 && list[end - 1] === null) end--
@@ -288,8 +287,8 @@ export function parseBtvCsv(text: string, todayYear: number): BtvLiveDay[] {
     const y = years[i]
     if (y === null) return
     const { m, d } = entries[i]
-    const zone = (z: SlotZone): (SlotText | null)[] =>
-      trimTail(r.slice(...ranges[z]).map((c) => (isBlank(c) ? null : parseSlotText(c, z))))
+    // 시트는 노출 순서만 담는다 — 빈칸은 비어 있는 자리가 아니라서 건너뛰고 순번을 당긴다
+    const zone = (z: SlotZone): SlotText[] => r.slice(...ranges[z]).filter((c) => !isBlank(c)).map((c) => parseSlotText(c, z))
     // 같은 날짜가 두 번 나오면 아래쪽(나중에 적은) 행을 쓴다
     byDate.set(iso(y, m, d), { date: iso(y, m, d), dow: dowOf(y, m, d), pre: zone('pre'), lib: zone('lib'), post: zone('post') })
   })
@@ -476,7 +475,7 @@ export async function getSchedule(
   const meta = { sheetUrl: snap.sheetUrl, fetchedAt: snap.fetchedAt, stale }
   if (kind === 'btv') {
     const days = (snap.days as BtvLiveDay[]).filter((d) => d.date >= from)
-    return { kind, ...meta, from, to: days[days.length - 1]?.date ?? from, limits: { ...SLOT_LIMIT }, days }
+    return { kind, ...meta, from, to: days[days.length - 1]?.date ?? from, days }
   }
   const days = (snap.days as BigBannerLiveDay[]).filter((d) => d.date >= from)
   return { kind, ...meta, from, to: days[days.length - 1]?.date ?? from, days }

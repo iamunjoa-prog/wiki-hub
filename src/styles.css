@@ -1768,7 +1768,8 @@ body.resizing-x { cursor: col-resize; user-select: none; }
 .bar.z-pre { background: var(--accent); }
 .bar.z-lib { background: var(--gold); }
 .bar.z-post { background: var(--info); }
-.btv-day.on .btv-day-bars .bar { filter: brightness(1.7); }
+.btv-day.on .btv-day-bars .bar,
+.btv-day.on .btv-day-bars .tl-dot { filter: brightness(1.7); }
 .btv-day-n { font-size: 11px; color: var(--muted); }
 .btv-day.on .btv-day-n { color: rgba(255, 255, 255, 0.7); }
 
@@ -1836,10 +1837,11 @@ body.resizing-x { cursor: col-resize; user-select: none; }
 }
 .rail-body { min-width: 0; display: flex; flex-direction: column; gap: 5px; }
 .rail-name { font: 600 13px/1.45 var(--mono); word-break: keep-all; }
+.rail-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 11px; }
 .rail-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 11px; }
 .rail-kind { font: 600 10.5px var(--mono); padding: 1px 5px; border-radius: 3px; border: 1px solid var(--line); color: var(--text-2); }
 .rail-kind.k-mass { border-color: var(--accent); color: var(--accent); }
-.rail-kind.k-target { border-color: var(--info); color: var(--info); }
+.rail-kind.k-target { border-color: var(--info); background: var(--info); color: var(--on-dark); }
 .rail-kind.k-content { border-color: var(--gold); color: var(--gold-text); }
 .rail-new { font: 600 10.5px var(--mono); padding: 1px 5px; border-radius: 3px; background: var(--text); color: var(--on-dark); }
 
@@ -1882,17 +1884,23 @@ body.resizing-x { cursor: col-resize; user-select: none; }
 .tl-bar-days { font: 600 9.5px var(--mono); color: var(--on-dark); white-space: nowrap; }
 .tl-cursor { grid-row: 1; align-self: stretch; margin: -1px 0; background: rgba(234, 0, 44, 0.09); border-left: 1px solid rgba(234, 0, 44, 0.35); border-right: 1px solid rgba(234, 0, 44, 0.35); }
 
-/* 매스 기준 노출 수 — 타겟 배너는 모수에게만 나가므로 매스 화면에서 빠진다 */
+/* 요약 숫자 칸 — 빅배너 화면이 쓴다 */
 .btv-count b i { font: 600 12px var(--mono); font-style: normal; color: var(--muted); }
 .btv-count.strong { background: var(--text); }
 .btv-count.strong b { color: var(--on-dark); }
 .btv-count.strong span { color: rgba(255, 255, 255, 0.65); }
-.btv-zone-head .mono.over { color: var(--danger); font-weight: 600; }
-.rail-card.targeted { background: repeating-linear-gradient(135deg, var(--surface) 0 7px, var(--surface-subtle) 7px 14px); }
+/* 타겟 배너 — 대상 고객에게만 나가므로 테두리·바탕·배지 글자로 매스와 갈라 보인다 */
+.rail-card.targeted {
+  border-color: var(--info);
+  box-shadow: inset 3px 0 0 var(--info);
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--info) 7%, var(--surface)) 0 7px, var(--surface) 7px 14px);
+}
+.rail-card.targeted .rail-order { border-color: var(--info); color: var(--info); background: var(--surface); }
+.tl-kind { flex: none; font: 600 9.5px var(--mono); padding: 0 4px; border-radius: 3px; background: var(--info); color: var(--on-dark); }
 .rail-only { font: 600 10.5px var(--mono); padding: 1px 5px; border-radius: 3px; border: 1px dashed var(--line); color: var(--muted); }
 .btv-day-cap { padding: 6px 10px 0; font-size: 10px; }
 
-/* 원본 시트 실시간 조회 — 연도 묶음 월 칩 · 빈 자리 · 받은 시각 · 실패 안내 */
+/* 원본 시트 실시간 조회 — 연도 묶음 월 칩 · 빅배너 빈 자리 · 받은 시각 · 실패 안내 */
 .btv-month-row { flex-wrap: wrap; row-gap: 6px; }
 .btv-month-group { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
 .btv-month-row .chip { white-space: nowrap; }
@@ -1900,14 +1908,12 @@ body.resizing-x { cursor: col-resize; user-select: none; }
 .btv-year { font-size: 10.5px; margin-right: 1px; }
 .btv-today { font: 600 10px var(--mono); padding: 0 4px; border-radius: 3px; border: 1px solid var(--accent); color: var(--accent); }
 .btv-day.on .btv-today { border-color: var(--on-dark); color: var(--on-dark); }
-.rail-card.empty,
 .big-card.empty { border-style: dashed; border-color: var(--line); background: var(--surface-subtle); }
-.rail-card.empty:hover { box-shadow: none; }
-.rail-card.empty .rail-name,
 .big-card.empty .big-title { color: var(--muted); font-weight: 500; }
 .sched-at { font-size: 10.5px; white-space: nowrap; }
 .sched-notice { flex: none; padding: 7px 14px; font-size: 12.5px; background: var(--warn-bg); color: var(--warn-ink); border-bottom: 1px solid var(--border); }
 .sched-state { margin: 16px 18px; }
+.tl-bar.targeted .tl-bar-days { padding: 0 4px; border-radius: 2px; background: var(--info); }
 .tl-bar.targeted { background-image: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.55) 0 4px, transparent 4px 8px); }
 
 /* 머리 줄은 자리가 모자랄 때만 줄을 바꾸고, 버튼·꼬리표 글자는 세로로 쪼개지지 않게 한다 */

@@ -17,9 +17,6 @@ export const zoneLabel: Record<SlotZone, string> = {
   post: '콘텐츠 뒤 배너',
 }
 
-/** 운영 정책 — 시트 머리에 적힌 구간별 최대 노출 수 (실제로는 넘겨 까는 날이 있어 '정책 초과'로 보여 준다) */
-export const SLOT_LIMIT: Record<SlotZone, number> = { pre: 5, lib: 10, post: 5 }
-
 export type SlotKind = 'mass' | 'target' | 'content' | 'etc'
 
 /** 시트 한 칸을 유형·모수·이름·기간으로 나눈 것 */
@@ -91,20 +88,19 @@ interface ScheduleMeta {
   to: string
 }
 
-/** Today B tv 하루 — 배열 위치가 노출 순번(0 = 1번), 시트 빈칸은 null 로 위치를 지킨다 */
+/** Today B tv 하루 — 배열 위치가 노출 순번(0 = 1번). 시트 빈칸은 건너뛰고 순번을 당긴다(시트는 노출 순서만 담는다) */
 export interface BtvLiveDay {
   /** YYYY-MM-DD */
   date: string
   /** 요일 한 글자 — 시트가 비워 둔 날도 날짜로 계산해 채운다 */
   dow: string
-  pre: (SlotText | null)[]
-  lib: (SlotText | null)[]
-  post: (SlotText | null)[]
+  pre: SlotText[]
+  lib: SlotText[]
+  post: SlotText[]
 }
 
 export interface BtvScheduleResponse extends ScheduleMeta {
   kind: 'btv'
-  limits: Record<SlotZone, number>
   days: BtvLiveDay[]
 }
 
@@ -138,23 +134,3 @@ export interface ScheduleErrorResponse {
   error: string
 }
 
-/** 구간 하나의 채움 상태 — 화면의 '정책 초과' 표시와 채팅 발췌의 '빈 자리' 계산이 같은 셈을 쓴다 */
-export interface ZoneFill {
-  /** 채워진 칸 수 */
-  filled: number
-  /** 정책 최대 */
-  limit: number
-  /** 정책 최대까지 남은 자리 (넘겼으면 0) */
-  free: number
-  /** 정책 최대를 넘긴 칸 수 */
-  over: number
-  /** 비어 있는 순번 (1부터) — 중간 빈칸과, 정책 최대까지 아직 안 채운 뒤쪽 순번 */
-  gaps: number[]
-}
-
-export function zoneFill(slots: (SlotText | null)[], limit: number): ZoneFill {
-  const filled = slots.filter(Boolean).length
-  const gaps: number[] = []
-  for (let i = 0; i < Math.max(limit, slots.length); i++) if (!slots[i]) gaps.push(i + 1)
-  return { filled, limit, free: Math.max(0, limit - filled), over: Math.max(0, filled - limit), gaps }
-}
