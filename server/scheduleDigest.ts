@@ -1,4 +1,4 @@
-import { SLOT_ZONES, zoneFill, zoneLabel, type BigBannerLiveDay, type BtvLiveDay, type SlotText } from '../src/lib/scheduleLive.js'
+import { SLOT_ZONES, zoneLabel, type BigBannerLiveDay, type BtvLiveDay, type SlotText } from '../src/lib/scheduleLive.js'
 import type { ChatTurn } from './knowledge.js'
 import { addDays, dowOfIso, getSchedule, kstToday } from './scheduleSource.js'
 
@@ -6,8 +6,8 @@ import { addDays, dowOfIso, getSchedule, kstToday } from './scheduleSource.js'
  * 채팅 프롬프트에 넣는 편성표 발췌 — CLI(server/cliBridge.ts)·Gemini(server/gemini.ts, 배포 api/ask.ts)가 같은 것을 쓴다.
  *
  * 시트 전체를 넣으면 프롬프트가 커지고 모델이 날짜를 헷갈린다. 그래서 질문에서 날짜를 잡아 그 구간만 넣는다.
- * 순번·빈칸·정책 대비 남은 자리는 여기서 미리 세어 적는다 — 모델에게 칸을 세게 하면 틀린 배너를 고르는 사고가
- * 난다(실측 확인됨). 모델은 읽기만 하면 된다.
+ * 순번은 여기서 미리 매겨 적는다 — 모델에게 칸을 세게 하면 틀린 배너를 고르는 사고가 난다(실측 확인됨).
+ * 모델은 읽기만 하면 된다. 고객마다 노출 개수가 달라 정책 개수·빈 자리는 적지 않는다.
  */
 
 type Env = Record<string, string | undefined>
@@ -84,23 +84,15 @@ const kstTime = (isoTime: string) => new Date(new Date(isoTime).getTime() + 9 * 
 
 const KIND_TAG: Record<SlotText['kind'], string> = { mass: '[매스] ', target: '[타겟] ', content: '', etc: '' }
 
-function slotLine(order: number, s: SlotText | null): string {
-  if (!s) return `  ${order}. (빈칸)`
+function slotLine(order: number, s: SlotText): string {
   return `  ${order}. ${KIND_TAG[s.kind]}${s.name}${s.reach ? ` (모수 ${s.reach})` : ''}${s.period ? ` ${s.period}` : ''}`
 }
 
-function btvDayText(day: BtvLiveDay, limits: Record<string, number>): string {
+function btvDayText(day: BtvLiveDay): string {
   const zones = SLOT_ZONES.map((zone) => {
     const slots = day[zone]
-    const f = zoneFill(slots, limits[zone])
-    const state = [
-      `정책 최대 ${f.limit}`,
-      `채움 ${f.filled}`,
-      f.over ? `정책 초과 ${f.over}` : `남은 자리 ${f.free}`,
-      `빈 순번 ${f.gaps.length ? f.gaps.join('·') : '없음'}`,
-    ].join(' · ')
     const lines = slots.length ? slots.map((s, i) => slotLine(i + 1, s)) : ['  (편성 없음)']
-    return [`- ${zoneLabel[zone]} (${state})`, ...lines].join('\n')
+    return [`- ${zoneLabel[zone]}`, ...lines].join('\n')
   })
   return [`### ${day.date} (${day.dow})`, ...zones].join('\n')
 }
@@ -116,8 +108,8 @@ async function btvDigest(range: DigestRange, env: Env, now: Date): Promise<strin
     return [
       `## Today B tv 편성표 — 기간 ${range.from}~${range.to}`,
       `데이터 기준 시각: ${kstTime(data.fetchedAt)} (KST) · 원본 시트: ${data.sheetUrl}${data.stale ? ' · 주의: 최근 시트 받기에 실패해 마지막으로 받은 데이터다' : ''}`,
-      '순번 = 노출 순서. (빈칸)은 시트에서 그 순번 칸이 비어 있다는 뜻이다.',
-      ...(days.length ? days.map((d) => btvDayText(d, data.limits)) : [outOfRange(range, data.from, data.to)]),
+      '순번 = 노출 순서. 시트에 편성된 배너만 순서대로 적었다.',
+      ...(days.length ? days.map((d) => btvDayText(d)) : [outOfRange(range, data.from, data.to)]),
     ].join('\n')
   } catch (err) {
     return `## Today B tv 편성표\n불러오지 못했다 — ${(err as Error).message}`
@@ -156,8 +148,8 @@ const SCHEDULE_RULES = [
   '편성표 답변 규칙:',
   '- <schedule> 안의 내용만 근거로 답한다. 없는 배너·날짜·순번을 지어내지 않는다.',
   '- 날짜를 말하지 않은 질문은 오늘 기준으로 답한다.',
-  '- "1~3순위"·"상위 배너"는 콘텐츠 앞 배너 1~3번으로 답하고, 콘텐츠(수동 편성)·콘텐츠 뒤 배너도 앞 순번을 짧게 덧붙인다. (빈칸) 순번은 비어 있다고 그대로 말한다.',
-  '- "빈 슬롯"·"빈 자리"는 날짜·구간별로 정책 최대 대비 남은 자리 수와 비어 있는 순번을 적어 답한다. 정책 초과인 날은 초과라고 밝힌다.',
+  '- "1~3순위"·"상위 배너"는 콘텐츠 앞 배너 1~3번으로 답하고, 콘텐츠(수동 편성)·콘텐츠 뒤 배너도 앞 순번을 짧게 덧붙인다.',
+  '- Today B tv 시트는 노출 순서만 담고, 고객마다 실제 노출 개수가 달라 빈 자리·남은 자리·정책 개수는 답하지 않는다. "빈 슬롯"·"빈 자리"·"몇 개까지"를 물으면 그 사정을 한 줄로 밝히고 해당 날짜·구간의 순번 목록을 보여 준다.',
   '- 편성표를 근거로 한 답에는 데이터 기준 시각과 출처 "원본 시트"를 밝힌다.',
   '- "불러오지 못했다"고 적힌 편성표는 데이터를 받지 못한 것이다. 그 사실과 적힌 이유를 그대로 전하고 편성 내용을 추측하지 않는다.',
   '- 요청한 기간이 시트에 없으면 시트가 담은 기간을 알려 준다.',

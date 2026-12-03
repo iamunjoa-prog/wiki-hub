@@ -10,17 +10,17 @@ import { SLOT_ZONES, type BtvLiveDay, type SlotKind, type SlotText, type SlotZon
 export type { SlotKind }
 
 export interface Slot extends SlotText {
-  /** 구간 내 노출 순번 (1부터) — 시트 중간 빈칸도 순번을 차지한다 */
+  /** 구간 내 노출 순번 (1부터) — 시트 빈 셀은 자리가 아니라서 건너뛰고 당겨 매긴다 */
   order: number
   zone: SlotZone
 }
 
-/** 그 날 구간의 칸들 — null 은 시트의 중간 빈칸(빈 자리)이라 순번을 당기지 않는다 */
-export function slotsOf(day: BtvLiveDay, zone: SlotZone): (Slot | null)[] {
-  return day[zone].map((s, i) => (s ? { ...s, order: i + 1, zone } : null))
+/** 그 날 구간의 배너 — 서버가 빈 셀을 걸러 주지만, 섞여 와도 건너뛰고 순번을 당긴다 */
+export function slotsOf(day: BtvLiveDay, zone: SlotZone): Slot[] {
+  return (day[zone] as (SlotText | null)[])
+    .filter((s): s is SlotText => s != null)
+    .map((s, i) => ({ ...s, order: i + 1, zone }))
 }
-
-const filled = (day: BtvLiveDay, zone: SlotZone) => slotsOf(day, zone).filter((s): s is Slot => s !== null)
 
 export const kindLabel: Record<SlotKind, string> = {
   mass: '매스',
@@ -30,7 +30,7 @@ export const kindLabel: Record<SlotKind, string> = {
 }
 
 export function dayCount(day: BtvLiveDay) {
-  return SLOT_ZONES.reduce((n, z) => n + day[z].filter(Boolean).length, 0)
+  return SLOT_ZONES.reduce((n, z) => n + slotsOf(day, z).length, 0)
 }
 
 /** 같은 배너인지 — 시트 원문이 같으면 같은 배너로 본다 (구간을 옮겨도 신규로 치지 않는다) */
@@ -45,7 +45,7 @@ export function diffWithPrev(days: BtvLiveDay[], index: number) {
   const day = days[index]
   const prev = days[index - 1]
   if (!day || !prev) return { added: new Set<string>(), removed: [] as string[] }
-  const all = (d: BtvLiveDay) => SLOT_ZONES.flatMap((z) => d[z].filter((s): s is SlotText => s !== null).map(keyOf))
+  const all = (d: BtvLiveDay) => SLOT_ZONES.flatMap((z) => slotsOf(d, z).map(keyOf))
   const cur = new Set(all(day))
   const before = new Set(all(prev))
   return {
@@ -88,7 +88,7 @@ export function runRows(days: BtvLiveDay[], dayIndexes: number[]): RunRow[] {
     const seen = new Set<string>()
 
     for (const zone of SLOT_ZONES) {
-      for (const slot of filled(day, zone)) {
+      for (const slot of slotsOf(day, zone)) {
         const key = `${zone}:${keyOf(slot)}`
         // 같은 날 같은 구간에 두 번 걸려도 막대는 하나로 센다
         if (seen.has(key)) continue
@@ -121,32 +121,4 @@ export function runRows(days: BtvLiveDay[], dayIndexes: number[]): RunRow[] {
       a.runs[0].from - b.runs[0].from ||
       b.days - a.days,
   )
-}
-
-/**
- * 매스(타겟 미해당) 사용자에게 실제로 보이는 슬롯.
- * 타겟 배너는 추출된 모수에게만 나가므로, 그 외 사용자가 보는 화면에서는 빠진다.
- */
-export const isMassVisible = (slot: Slot) => slot.kind !== 'target'
-
-export interface MassCount {
-  pre: number
-  lib: number
-  post: number
-  total: number
-  /** 타겟 배너 수 — 매스 화면에서 빠지는 만큼 */
-  targetOnly: number
-}
-
-export function massCount(day: BtvLiveDay): MassCount {
-  const n = { pre: 0, lib: 0, post: 0, total: 0, targetOnly: 0 }
-  for (const zone of SLOT_ZONES) {
-    for (const slot of filled(day, zone)) {
-      if (isMassVisible(slot)) {
-        n[zone] += 1
-        n.total += 1
-      } else n.targetOnly += 1
-    }
-  }
-  return n
 }
