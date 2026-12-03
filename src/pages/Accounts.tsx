@@ -1,8 +1,8 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Navigate } from 'react-router-dom'
 import { TopBar } from '../components/AppShell'
 import { useAuth } from '../components/AuthGate'
-import { createUser, listUsers, updateUser, type HubAccount } from '../lib/auth'
+import { ApiError, createUser, decideSignup, listAccounts, updateUser, type HubAccount } from '../lib/auth'
 import type { Role } from '../types'
 
 /** 임시 비밀번호는 한 번만 보여 준다 — 저장소에는 해시만 남아 다시 볼 수 없다 */
@@ -12,44 +12,81 @@ interface Issued {
   password: string
 }
 
-/** 계정 관리 — 관리자가 담당자 계정을 발급하고 권한·사용 상태·비밀번호를 관리한다 */
+/** 서버 상한과 같게 — 넘기 전에 화면에서 막는다 */
+const MAX_REJECT_REASON = 100
+const MAX_REAL_NAME = 30
+const TEAM_LIST_ID = 'account-teams'
+
+/** 관리자가 알아보는 이름 — 가입 신청 계정은 실명, 예전 계정은 name */
+const whoOf = (u: HubAccount) => u.realName || u.name
+
+/** 신청일 — 관리자 PC 시간대로 MM.DD HH:mm */
+function shortDate(iso?: string): string {
+  const d = new Date(iso ?? '')
+  if (Number.isNaN(d.getTime())) return ''
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${pad(d.getMonth() + 1)}.${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+/** 계정 관리 — 가입 신청을 승인·반려하고, 계정의 권한·사용 상태·비밀번호를 관리한다. 직접 발급도 남겨 둔다 */
 export function Accounts() {
   const { user, refresh } = useAuth()
   const [users, setUsers] = useState<HubAccount[] | null>(null)
+  const [teams, setTeams] = useState<string[]>([])
   const [error, setError] = useState('')
   const [issued, setIssued] = useState<Issued | null>(null)
+  /** 승인·반려를 마친 뒤 초록 상자에 띄우는 문장 */
+  const [done, setDone] = useState('')
   /** 이름·팀을 고치는 중인 계정 */
   const [editing, setEditing] = useState<{ loginId: string; name: string; team: string } | null>(null)
+  /** 반려 사유를 적는 중인 신청 */
+  const [rejecting, setRejecting] = useState<{ loginId: string; reason: string } | null>(null)
+  const [deciding, setDeciding] = useState<string | null>(null)
 
   const [loginId, setLoginId] = useState('')
   const [name, setName] = useState('')
+  const [realName, setRealName] = useState('')
   const [team, setTeam] = useState('')
   const [role, setRole] = useState<Role>('member')
   const [busy, setBusy] = useState(false)
   /** 엑셀 명단을 붙여넣어 여러 명을 한 번에 발급하는 화면 */
   const [bulk, setBulk] = useState(false)
 
-  useEffect(() => {
-    if (user?.role !== 'admin') return
-    listUsers()
-      .then(setUsers)
+  const load = useCallback(() => {
+    setError('')
+    listAccounts()
+      .then((r) => {
+        setUsers(r.users)
+        setTeams(r.teams ?? [])
+      })
       .catch((err: Error) => setError(err.message))
-  }, [user])
+  }, [])
+
+  useEffect(() => {
+    if (user?.role === 'admin') load()
+  }, [user?.role, load])
 
   if (user?.role !== 'admin') return <Navigate to="/" replace />
 
   const replace = (u: HubAccount) => setUsers((prev) => prev?.map((x) => (x.loginId === u.loginId ? u : x)) ?? [u])
 
+  const pending = (users ?? [])
+    .filter((u) => u.approval === 'pending')
+    .sort((a, b) => (a.requestedAt ?? '').localeCompare(b.requestedAt ?? ''))
+  const rejected = (users ?? []).filter((u) => u.approval === 'rejected')
+  const active = (users ?? []).filter((u) => !u.approval)
+
   const submit = (e: FormEvent) => {
     e.preventDefault()
     setBusy(true)
     setError('')
-    createUser({ loginId: loginId.trim(), name: name.trim(), team: team.trim(), role })
+    createUser({ loginId: loginId.trim(), name: name.trim(), team: team.trim(), role, realName: realName.trim() || undefined })
       .then((res) => {
         setUsers((prev) => [...(prev ?? []), res.user])
-        setIssued({ loginId: res.user.loginId, name: res.user.name, password: res.tempPassword })
+        setIssued({ loginId: res.user.loginId, name: whoOf(res.user), password: res.tempPassword })
         setLoginId('')
         setName('')
+        setRealName('')
         setTeam('')
         setRole('member')
       })
@@ -63,7 +100,7 @@ export function Accounts() {
     return updateUser(u.loginId, change)
       .then((res) => {
         replace(res.user)
-        if (res.tempPassword) setIssued({ loginId: res.user.loginId, name: res.user.name, password: res.tempPassword })
+        if (res.tempPassword) setIssued({ loginId: res.user.loginId, name: whoOf(res.user), password: res.tempPassword })
         // 내 이름·팀을 고쳤으면 사이드바·작성자 표시도 새 정보로 바꾼다
         if (res.user.loginId === user.loginId) refresh()
         return true
@@ -76,7 +113,41 @@ export function Accounts() {
 
   const saveEdit = (u: HubAccount) => {
     if (!editing || !editing.name.trim()) return
-    patch(u, { name: editing.name.trim(), team: editing.team.trim() })?.then((ok) => ok && setEditing(null))
+    // 가입 신청 계정의 공개 이름은 서버가 팀 이름으로 맞춘다 — 여기서 고치는 이름은 실명이다
+    const change = u.realName
+      ? { realName: editing.name.trim(), team: editing.team.trim() }
+      : { name: editing.name.trim(), team: editing.team.trim() }
+    patch(u, change)?.then((ok) => ok && setEditing(null))
+  }
+
+  const decide = (u: HubAccount, decision: 'approve' | 'reject') => {
+    if (
+      decision === 'approve' &&
+      !window.confirm(`${whoOf(u)}(${u.team}) 님의 가입을 승인할까요? 승인하면 바로 로그인할 수 있습니다.`)
+    ) {
+      return
+    }
+    setError('')
+    setDone('')
+    setDeciding(u.loginId)
+    decideSignup(u.loginId, decision, rejecting?.loginId === u.loginId ? rejecting.reason.trim() : undefined)
+      .then((res) => {
+        replace(res.user)
+        setRejecting(null)
+        setDone(
+          decision === 'approve'
+            ? `${whoOf(u)} 님의 가입을 승인했습니다. 본인에게 이제 로그인할 수 있다고 알려 주세요.`
+            : `${whoOf(u)} 님의 가입 신청을 반려했습니다. 이 기록은 14일 뒤 지워집니다.`,
+        )
+        // 사이드바 계정 관리 배지 수를 맞춘다
+        refresh()
+      })
+      .catch((err: Error) => {
+        setError(err.message)
+        // 다른 관리자가 먼저 처리했으면 목록이 낡은 것이다
+        if (err instanceof ApiError && err.code === 'not-pending') load()
+      })
+      .finally(() => setDeciding(null))
   }
 
   return (
@@ -86,52 +157,87 @@ export function Accounts() {
         <div className="panel-head">
           <span className="label strong">계정 관리</span>
           <span className="muted" style={{ marginLeft: 'auto', fontSize: 12 }}>
-            {users ? `${users.length}명` : ''}
+            {users ? `${active.length}명` : ''}
           </span>
+          <button
+            className="btn sm"
+            onClick={() => {
+              load()
+              refresh()
+            }}
+          >
+            새로고침
+          </button>
         </div>
 
-        <form className="account-form" onSubmit={submit}>
-          <div className="form-grid">
-            <div className="form-row">
-              <span className="label strong">아이디 *</span>
-              <input
-                className="field"
-                value={loginId}
-                onChange={(e) => setLoginId(e.target.value)}
-                placeholder="영문 소문자·숫자 (예: hong.gd)"
-              />
-            </div>
-            <div className="form-row">
-              <span className="label strong">이름 *</span>
-              <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder="홍길동" />
-            </div>
-            <div className="form-row">
-              <span className="label strong">팀</span>
-              <input className="field" value={team} onChange={(e) => setTeam(e.target.value)} placeholder="편성기획팀" />
-            </div>
-            <div className="form-row">
-              <span className="label strong">권한</span>
-              <select className="field" value={role} onChange={(e) => setRole(e.target.value as Role)}>
-                <option value="member">실무자</option>
-                <option value="admin">관리자</option>
-              </select>
-            </div>
-          </div>
-          <div className="form-actions">
-            <button className="btn primary" disabled={busy || !loginId.trim() || !name.trim()}>
-              계정 발급
-            </button>
-            <button type="button" className="btn" onClick={() => setBulk(true)}>
-              여러 명 한 번에 발급
-            </button>
-          </div>
-        </form>
+        <datalist id={TEAM_LIST_ID}>
+          {teams.map((t) => (
+            <option key={t} value={t} />
+          ))}
+        </datalist>
 
-        {bulk && (
-          <BulkIssue
-            onCreated={(u) => setUsers((prev) => [...(prev ?? []), u])}
-            onClose={() => setBulk(false)}
-          />
+        {pending.length > 0 && (
+          <div className="account-requests">
+            <div className="account-requests-head">
+              <strong>가입 신청 {pending.length}건</strong>
+              <span className="muted">
+                본인이 맞는지 확인한 뒤 승인해 주세요. 승인하면 실무자 권한으로 바로 로그인할 수 있습니다.
+              </span>
+            </div>
+            {pending.map((u) => (
+              <div key={u.loginId} className="row account-row">
+                <span className="grow" style={{ whiteSpace: 'normal' }}>
+                  {whoOf(u)}{' '}
+                  <span className="muted">
+                    · {u.team || '소속 미등록'} · {u.loginId} · {shortDate(u.requestedAt)}
+                  </span>
+                </span>
+                <span className="tag wait">대기 중</span>
+                <button className="btn sm primary" disabled={deciding !== null} onClick={() => decide(u, 'approve')}>
+                  승인
+                </button>
+                <button
+                  className="btn sm"
+                  disabled={deciding !== null || rejecting?.loginId === u.loginId}
+                  onClick={() => setRejecting({ loginId: u.loginId, reason: '' })}
+                >
+                  반려
+                </button>
+                {rejecting?.loginId === u.loginId && (
+                  <span className="account-reject">
+                    <input
+                      className="field"
+                      value={rejecting.reason}
+                      maxLength={MAX_REJECT_REASON}
+                      onChange={(e) => setRejecting({ ...rejecting, reason: e.target.value })}
+                      onKeyDown={(e) => e.key === 'Enter' && decide(u, 'reject')}
+                      placeholder="반려 사유 (선택, 신청한 사람에게 보입니다)"
+                      aria-label="반려 사유"
+                      autoFocus
+                    />
+                    <button className="btn sm danger" disabled={deciding !== null} onClick={() => decide(u, 'reject')}>
+                      반려하기
+                    </button>
+                    <button className="btn sm" onClick={() => setRejecting(null)}>
+                      취소
+                    </button>
+                    <span className="muted">
+                      다른 사람의 이름이나 연락처는 쓰지 마세요. ({rejecting.reason.length}/{MAX_REJECT_REASON})
+                    </span>
+                  </span>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+
+        {done && (
+          <div className="account-issued">
+            <div>{done}</div>
+            <button className="btn sm" onClick={() => setDone('')}>
+              닫기
+            </button>
+          </div>
         )}
 
         {issued && (
@@ -152,7 +258,7 @@ export function Accounts() {
 
         <div>
           {users === null && !error && <div className="row muted">불러오는 중…</div>}
-          {users?.map((u) => {
+          {active.map((u) => {
             const self = u.loginId === user.loginId
             return (
               <div key={u.loginId} className="row account-row">
@@ -161,14 +267,16 @@ export function Accounts() {
                     <input
                       className="field"
                       value={editing.name}
+                      maxLength={u.realName ? MAX_REAL_NAME : undefined}
                       onChange={(e) => setEditing({ ...editing, name: e.target.value })}
-                      placeholder="이름"
-                      aria-label="이름"
+                      placeholder={u.realName ? '실명' : '이름'}
+                      aria-label={u.realName ? '실명' : '이름'}
                       autoFocus
                     />
                     <input
                       className="field"
                       value={editing.team}
+                      list={TEAM_LIST_ID}
                       onChange={(e) => setEditing({ ...editing, team: e.target.value })}
                       onKeyDown={(e) => e.key === 'Enter' && saveEdit(u)}
                       placeholder="팀"
@@ -184,11 +292,11 @@ export function Accounts() {
                 ) : (
                   <span className="grow" style={{ whiteSpace: 'normal' }}>
                     <span style={{ color: u.disabled ? 'var(--muted)' : 'var(--text)' }}>
-                      {u.name} <span className="muted">· {u.team || '소속 미등록'} · {u.loginId}</span>
+                      {whoOf(u)} <span className="muted">· {u.team || '소속 미등록'} · {u.loginId}</span>
                     </span>
                     <button
                       className="btn sm account-edit-btn"
-                      onClick={() => setEditing({ loginId: u.loginId, name: u.name, team: u.team })}
+                      onClick={() => setEditing({ loginId: u.loginId, name: whoOf(u), team: u.team })}
                     >
                       정보 수정
                     </button>
@@ -206,7 +314,7 @@ export function Accounts() {
                   value={u.role}
                   disabled={self}
                   onChange={(e) => patch(u, { role: e.target.value as Role })}
-                  aria-label={`${u.name} 권한`}
+                  aria-label={`${whoOf(u)} 권한`}
                 >
                   <option value="member">실무자</option>
                   <option value="admin">관리자</option>
@@ -214,7 +322,7 @@ export function Accounts() {
                 <button
                   className="btn sm"
                   disabled={self}
-                  onClick={() => patch(u, { resetPassword: true }, `${u.name}님의 비밀번호를 초기화할까요?`)}
+                  onClick={() => patch(u, { resetPassword: true }, `${whoOf(u)}님의 비밀번호를 초기화할까요?`)}
                 >
                   비밀번호 초기화
                 </button>
@@ -225,7 +333,7 @@ export function Accounts() {
                     patch(
                       u,
                       { disabled: !u.disabled },
-                      u.disabled ? undefined : `${u.name}님 계정의 사용을 중지할까요? 바로 로그아웃됩니다.`,
+                      u.disabled ? undefined : `${whoOf(u)}님 계정의 사용을 중지할까요? 바로 로그아웃됩니다.`,
                     )
                   }
                 >
@@ -235,6 +343,89 @@ export function Accounts() {
             )
           })}
         </div>
+
+        {/* 반려 기록은 14일 뒤 서버가 지운다 — 다시 살리는 버튼은 두지 않는다(본인이 새로 신청) */}
+        {rejected.length > 0 && (
+          <details className="account-fold">
+            <summary>반려된 신청 {rejected.length}건</summary>
+            {rejected.map((u) => (
+              <div key={u.loginId} className="row account-row">
+                <span className="grow" style={{ whiteSpace: 'normal', color: 'var(--muted)' }}>
+                  {whoOf(u)} · {u.team || '소속 미등록'} · {u.loginId} · {shortDate(u.decidedAt)} 반려
+                </span>
+                <span className="tag no">반려</span>
+                <span className="account-reason muted">
+                  {u.rejectReason ? `사유: ${u.rejectReason}` : '사유 없음'} · 14일 뒤 기록이 지워지고 아이디를 다시 쓸 수
+                  있습니다.
+                </span>
+              </div>
+            ))}
+          </details>
+        )}
+
+        {/* 가입 신청이 기본 길이다 — 직접 발급은 신청이 어려운 사람·급할 때만 쓰도록 접어 둔다 */}
+        <details className="account-fold">
+          <summary>직접 발급 (가입 신청을 못 하는 경우)</summary>
+          <form className="account-form" onSubmit={submit}>
+            <div className="form-grid">
+              <div className="form-row">
+                <span className="label strong">아이디 *</span>
+                <input
+                  className="field"
+                  value={loginId}
+                  onChange={(e) => setLoginId(e.target.value)}
+                  placeholder="영문 소문자·숫자 (예: hong.gd)"
+                />
+              </div>
+              <div className="form-row">
+                <span className="label strong">이름 *</span>
+                <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder="홍길동" />
+              </div>
+              <div className="form-row">
+                <span className="label strong">실명 (선택)</span>
+                <input
+                  className="field"
+                  value={realName}
+                  maxLength={MAX_REAL_NAME}
+                  onChange={(e) => setRealName(e.target.value)}
+                  placeholder="계정 관리에만 보입니다"
+                />
+              </div>
+              <div className="form-row">
+                <span className="label strong">팀</span>
+                <input
+                  className="field"
+                  value={team}
+                  list={TEAM_LIST_ID}
+                  onChange={(e) => setTeam(e.target.value)}
+                  placeholder="편성기획팀"
+                />
+              </div>
+              <div className="form-row">
+                <span className="label strong">권한</span>
+                <select className="field" value={role} onChange={(e) => setRole(e.target.value as Role)}>
+                  <option value="member">실무자</option>
+                  <option value="admin">관리자</option>
+                </select>
+              </div>
+            </div>
+            <div className="form-actions">
+              <button className="btn primary" disabled={busy || !loginId.trim() || !name.trim()}>
+                계정 발급
+              </button>
+              <button type="button" className="btn" onClick={() => setBulk(true)}>
+                여러 명 한 번에 발급
+              </button>
+            </div>
+          </form>
+
+          {bulk && (
+            <BulkIssue
+              onCreated={(u) => setUsers((prev) => [...(prev ?? []), u])}
+              onClose={() => setBulk(false)}
+            />
+          )}
+        </details>
       </div>
     </>
   )

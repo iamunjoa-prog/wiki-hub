@@ -1984,6 +1984,18 @@ body.resizing-x { cursor: col-resize; user-select: none; }
 .login-form .btn { margin-top: 6px; }
 .login-error { color: var(--danger); margin: 14px 0 0 !important; }
 .login-help { margin: 18px 0 0 !important; font-size: 12.5px !important; }
+.login-sub { margin: 4px 0 6px; font-size: 16px; }
+/* 칸 아래 회색 도움말 — 칸 바로 밑에 붙도록 grid 간격을 조금 되돌린다 */
+.login-hint { margin: -4px 0 4px; font-size: 12px; line-height: 1.5; color: var(--muted); }
+.login-signup { margin-top: 12px; }
+.login-back { margin-top: 12px; }
+/* 승인 전·반려·신청 완료 — 오류가 아니라 지금 상태를 알리는 상자 */
+.login-notice { margin-top: 4px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 14px; line-height: 1.6; }
+.login-box .login-notice p { margin: 0; font-size: inherit; }
+.login-box .login-notice p + p { margin-top: 6px; }
+.login-notice.wait { border-color: var(--warn); background: var(--warn-bg); color: var(--warn-ink); }
+.login-notice.no { border-color: var(--danger); background: var(--danger-bg); color: var(--text); }
+.login-notice.ok { border-color: var(--ok); background: var(--diff-add); color: var(--text); }
 
 /* 계정 관리 */
 .account-form { padding: 16px; border-bottom: 1px solid var(--border); }
@@ -2004,6 +2016,19 @@ body.resizing-x { cursor: col-resize; user-select: none; }
 .account-bulk-table tr.fail td { color: var(--danger); }
 .account-role { width: auto; padding-top: 3px; padding-bottom: 3px; font-size: 12px; }
 .account-form .form-actions { margin-top: 12px; }
+.account-fold { border-bottom: 1px solid var(--border); }
+.account-fold > summary { padding: 12px 16px; cursor: pointer; font-size: 13px; color: var(--text-2); }
+.account-fold > .account-form { border-bottom: 0; padding-top: 0; }
+.account-fold > .account-bulk { margin-bottom: 12px; }
+/* 가입 신청 묶음 — 맨 위에서 승인할 일이 먼저 보이게 */
+.account-requests { margin: 12px 16px; border: 1px solid var(--warn); border-radius: var(--radius-sm); background: var(--warn-bg); }
+.account-requests-head { padding: 10px 14px; display: grid; gap: 2px; font-size: 13.5px; border-bottom: 1px solid var(--warn); }
+.account-requests .row { background: var(--surface); }
+.account-requests .row:last-child { border-radius: 0 0 var(--radius-sm) var(--radius-sm); }
+.account-reject { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.account-reject .field { flex: 1; min-width: 200px; padding-top: 3px; padding-bottom: 3px; font-size: 13px; }
+.account-reject .muted { flex-basis: 100%; font-size: 12px; }
+.account-reason { flex-basis: 100%; font-size: 12.5px; }
 
 /* 휴대폰 폭 — 사이드바를 화면 밖 서랍으로 빼고 상단바의 메뉴 버튼으로 연다. 바깥을 누르거나 메뉴를 고르면 닫힌다 */
 .nav-burger { display: none; flex: none; align-items: center; justify-content: center; width: 32px; height: 30px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); }
