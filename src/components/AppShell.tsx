@@ -381,7 +381,7 @@ const SEARCH_INPUT_ID = 'hub-search'
 
 function Sidebar({ drawerOpen }: { drawerOpen: boolean }) {
   const { session, setRole, proposals, promotions, systemRequests, chatLog } = useApp()
-  const { user: account, signOut } = useAuth()
+  const { user: account, realName, signupPending, signOut } = useAuth()
   // 대화 기록 메뉴는 저장 상태로만 고른다 — 내 PC용 허브는 데모 버튼으로 관리자가 돼도 기록을 읽을 API 가 없다
   const showMyChatLog = chatLog?.mine === true
   const showChatLog = account?.role === 'admin' && chatLog?.enabled === true
@@ -478,6 +478,12 @@ function Sidebar({ drawerOpen }: { drawerOpen: boolean }) {
               <NavLink to="/accounts" className={navOn}>
                 <Icon name="users" />
                 계정 관리
+                {/* 가입 신청 대기 수 — 문서 제안(승인 관리)과 섞이지 않게 따로 센다 */}
+                {signupPending > 0 && (
+                  <span className="count tc" title={`가입 신청 ${signupPending}건`}>
+                    {signupPending}
+                  </span>
+                )}
               </NavLink>
             )}
             {showChatLog && (
@@ -492,7 +498,8 @@ function Sidebar({ drawerOpen }: { drawerOpen: boolean }) {
 
       <div className="sidebar-foot">
         <span>
-          {session.name} · {session.team}
+          {/* 가입 신청 계정은 name 이 팀 이름이라 실명을 앞에 보인다 — 실명은 본인 화면에만 */}
+          {realName || session.name} · {session.team}
           {account?.role === 'admin' && ' · 관리자'}
         </span>
         {account ? (
