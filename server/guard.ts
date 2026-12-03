@@ -130,6 +130,8 @@ export const RATE_DOC_VERSION: RateRule = { name: 'docVersion', limit: 30, windo
 export const RATE_PROPOSAL_DETAIL: RateRule = { name: 'proposalDetail', limit: 60, windowSeconds: 60 }
 /** 승인·반려 — 밀린 제안을 몰아서 처리해도 걸리지 않을 만큼 */
 export const RATE_REVIEW: RateRule = { name: 'review', limit: 30, windowSeconds: 60 }
+/** 가입 신청(IP 기준) — 사무실이 IP 하나를 함께 쓰므로 한 팀이 같은 날 몰려 신청해도 걸리지 않을 만큼 */
+export const RATE_SIGNUP: RateRule = { name: 'signup', limit: 20, windowSeconds: 60 * 60 }
 
 /** 배포가 넣어 주는 접속 IP — Vercel 은 이 헤더를 자기 값으로 덮어써서 요청자가 꾸밀 수 없다 */
 export function clientIp(forwardedFor: string | null | undefined, realIp: string | null | undefined): string {

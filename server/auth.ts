@@ -38,14 +38,15 @@ function readCookie(request: Request): string | null {
   return null
 }
 
-/** 쿠키의 세션을 확인해 계정을 돌려준다. 없거나 만료·중지된 계정이면 null */
+/** 쿠키의 세션을 확인해 계정을 돌려준다. 없거나 만료·중지·승인 전(대기·반려) 계정이면 null */
 export async function currentAccount(request: Request, env: Env = process.env): Promise<Account | null> {
   const token = readCookie(request)
   if (!token) return null
   try {
     const { payload } = await jwtVerify(token, secretKey(env), { algorithms: ['HS256'] })
     const account = payload.sub ? await getAccount(payload.sub) : null
-    if (!account || account.disabled || payload.ps !== passwordStamp(account)) return null
+    // 승인 전 계정은 로그인만 막으면 다른 길로 생긴 세션이 뚫리므로 여기서도 막는다
+    if (!account || account.disabled || account.approval || payload.ps !== passwordStamp(account)) return null
     return account
   } catch {
     return null

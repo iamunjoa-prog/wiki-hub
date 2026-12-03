@@ -1,18 +1,30 @@
-import { randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto'
+import { createHash, randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto'
 import { promisify } from 'node:util'
-import { readRedis, redis as redisCall, storeConnected as redisConnected, type Env, type RedisCommand } from './redisStore.js'
+import { readHubTeams, readSignupCode } from './env.js'
+import {
+  readRedis,
+  redis as redisCall,
+  redisPipeline,
+  storeConnected as redisConnected,
+  type Env,
+  type RedisCommand,
+} from './redisStore.js'
 
 /**
  * 허브 전용 계정 — 사내 메일 계정은 클라우드 PC에서만 쓸 수 있어, 일반 PC에서 쓰는 허브는 계정을 따로 둔다.
- * 관리자가 계정을 발급하고(초기 비밀번호), 담당자는 첫 로그인 때 비밀번호를 바꾼다.
+ * 실무자가 가입 신청하고 관리자가 승인하면 쓸 수 있다. 관리자가 직접 발급(임시 비밀번호)하는 길도 남겨 둔다.
  *
  * 저장은 Upstash Redis(Vercel Marketplace에서 연결) 한 곳 — 연결 코드(server/redisStore.ts)는 대화 기록과 함께 쓴다.
  */
 
 export type AccountRole = 'member' | 'admin'
 
+/** 가입 신청 상태 — 칸이 없으면 승인된 계정이다(기존 계정은 고쳐 쓰지 않고 그대로 승인된 것으로 본다) */
+export type AccountApproval = 'pending' | 'rejected'
+
 export interface Account {
   loginId: string
+  /** 공개 저장소(PR·승인 댓글)에 남는 이름 — 가입 신청 계정은 서버가 팀 이름을 넣는다 */
   name: string
   team: string
   role: AccountRole
@@ -21,6 +33,14 @@ export interface Account {
   mustChangePassword: boolean
   disabled: boolean
   createdAt: string
+  approval?: AccountApproval
+  /** 실명 — Redis 에만 두고 공개 저장소로 내보내지 않는다 */
+  realName?: string
+  requestedAt?: string
+  decidedAt?: string
+  /** 승인·반려한 관리자 아이디 */
+  decidedBy?: string
+  rejectReason?: string
 }
 
 /** 화면에 내보내는 모양 — 비밀번호 해시는 절대 내보내지 않는다 */
@@ -66,6 +86,9 @@ export async function listAccounts(): Promise<Account[]> {
   const ids = (await redis<string[]>(['SMEMBERS', KEY_IDS])) ?? []
   if (ids.length === 0) return []
   const raws = await redis<(string | null)[]>(['MGET', ...ids.map(keyOf)])
+  // 반려 기록은 만료로 지워진다 — 목록에 남은 아이디도 함께 치운다
+  const gone = ids.filter((_, i) => !raws[i])
+  if (gone.length > 0) await redis(['SREM', KEY_IDS, ...gone])
   return raws
     .filter((r): r is string => Boolean(r))
     .map((r) => JSON.parse(r) as Account)
@@ -141,15 +164,22 @@ export async function countHit(key: string, windowSeconds: number): Promise<numb
   return n
 }
 
+/** 승인됐고 중지되지 않은 관리자인지 — 첫 관리자 만들기와 가입 신청 열기가 같은 기준을 쓴다 */
+const isActiveAdmin = (a: Account) => a.role === 'admin' && !a.disabled && !a.approval
+
+export async function hasActiveAdmin(): Promise<boolean> {
+  return (await listAccounts()).some(isActiveAdmin)
+}
+
 /**
- * 첫 관리자 — 계정이 하나도 없을 때만, Vercel 환경변수 HUB_ADMIN_ID / HUB_ADMIN_PASSWORD 로 로그인하면
+ * 첫 관리자 — 사용 중인 관리자가 하나도 없을 때만, Vercel 환경변수 HUB_ADMIN_ID / HUB_ADMIN_PASSWORD 로 로그인하면
  * 그 아이디로 관리자 계정을 만든다. 만든 뒤에는 이 환경변수를 지워도 된다.
  */
 export async function bootstrapAdmin(loginId: string, password: string, env: Env = process.env): Promise<Account | null> {
   const id = normalizeLoginId(env.HUB_ADMIN_ID)
   const pw = env.HUB_ADMIN_PASSWORD ?? ''
   if (!id || !pw || id !== loginId || pw !== password) return null
-  if ((await listAccounts()).length > 0) return null
+  if (await hasActiveAdmin()) return null
   const account: Account = {
     loginId: id,
     name: '허브 관리자',
@@ -163,3 +193,62 @@ export async function bootstrapAdmin(loginId: string, password: string, env: Env
   await saveAccount(account)
   return account
 }
+
+/* ── 가입 신청 ──────────────────────────────────────────── */
+
+const KEY_REQUESTS = 'hub:account-requests'
+/** 대기 상한 — Redis 무료 한도와 관리자 목록을 지킨다 */
+export const MAX_PENDING_SIGNUPS = 30
+/** 반려 기록은 이만큼 뒤 지워지고 아이디가 다시 비어진다 */
+export const REJECT_KEEP_DAYS = 14
+export const MAX_REJECT_REASON = 100
+export const MAX_REAL_NAME = 30
+
+/** 가입 신청을 받을 설정이 다 있는지 — 가입 코드와 팀 목록 중 하나라도 비면 닫는다 */
+export function signupConfigured(env: Env = process.env): boolean {
+  return Boolean(readSignupCode(env)) && readHubTeams(env).length > 0
+}
+
+/** 가입 코드 비교 — 해시해서 길이를 맞춘 뒤 비교해, 걸린 시간으로 코드를 캐 볼 수 없게 한다 */
+export function signupCodeMatches(input: string, env: Env = process.env): boolean {
+  const code = readSignupCode(env)
+  if (!code) return false
+  const digest = (v: string) => createHash('sha256').update(v).digest()
+  return timingSafeEqual(digest(input.trim()), digest(code))
+}
+
+export const pendingSignupCount = async (): Promise<number> => Number(await redis<number>(['SCARD', KEY_REQUESTS])) || 0
+
+/** 대기 중 계정을 아이디가 비어 있을 때만 저장한다(SET NX) — 같은 아이디 신청이 동시에 와도 하나만 남는다 */
+export async function createSignup(account: Account): Promise<boolean> {
+  const set = await redis<string | null>(['SET', keyOf(account.loginId), JSON.stringify(account), 'NX'])
+  if (set !== 'OK') return false
+  await redisPipeline([
+    ['SADD', KEY_IDS, account.loginId],
+    ['SADD', KEY_REQUESTS, account.loginId],
+  ], process.env, { label: '계정 저장소' })
+  return true
+}
+
+/** 승인 — 항상 실무자로. 관리자 권한은 승인 뒤 기존 권한 칸에서 준다 */
+export async function approveSignup(target: Account, adminId: string): Promise<Account> {
+  const { approval: _approval, rejectReason: _reason, ...rest } = target
+  const updated: Account = { ...rest, role: 'member', mustChangePassword: false, decidedAt: new Date().toISOString(), decidedBy: adminId }
+  await saveAccount(updated)
+  await redis(['SREM', KEY_REQUESTS, target.loginId])
+  return updated
+}
+
+/** 반려 — 기록에 만료를 걸어 14일 뒤 지워지게 한다. 사유는 Redis 에만 남는다 */
+export async function rejectSignup(target: Account, adminId: string, reason: string): Promise<Account> {
+  const updated: Account = { ...target, approval: 'rejected', decidedAt: new Date().toISOString(), decidedBy: adminId }
+  if (reason) updated.rejectReason = reason
+  else delete updated.rejectReason
+  await redis(['SET', keyOf(target.loginId), JSON.stringify(updated), 'EX', REJECT_KEEP_DAYS * 24 * 60 * 60])
+  await redis(['SREM', KEY_REQUESTS, target.loginId])
+  return updated
+}
+
+/** 반려된 아이디를 다시 쓸 수 있게 되는 때 */
+export const reusableAt = (account: Account): string | undefined =>
+  account.decidedAt ? new Date(Date.parse(account.decidedAt) + REJECT_KEEP_DAYS * 24 * 60 * 60 * 1000).toISOString() : undefined

@@ -101,3 +101,14 @@ export function readHubHomeDir(env: Record<string, string | undefined> = process
   if (platform === 'win32') return join(env.LOCALAPPDATA?.trim() || join(homedir(), 'AppData', 'Local'), 'wiki-hub')
   return join(homedir(), '.wiki-hub')
 }
+
+/** 가입 신청 때 고르는 팀 목록(쉼표 구분) — 기존 계정 이름과 글자까지 같아야 "내 요청"이 이어진다. 비어 있으면 가입 신청을 닫는다 */
+export function readHubTeams(env: Record<string, string | undefined> = process.env): string[] {
+  const teams = (env.HUB_TEAMS ?? '').split(',').map((t) => t.trim()).filter(Boolean)
+  return [...new Set(teams)]
+}
+
+/** 가입 코드 — 팀 공지로만 돌린다. 비어 있으면 가입 신청을 닫는다(안전한 기본값) */
+export function readSignupCode(env: Record<string, string | undefined> = process.env): string | undefined {
+  return env.HUB_SIGNUP_CODE?.trim() || undefined
+}
