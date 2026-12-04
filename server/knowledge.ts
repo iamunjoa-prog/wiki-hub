@@ -75,7 +75,7 @@ export const REPLY_SCHEMA = {
  */
 export const DOC_SUBCATEGORIES: Record<string, string[]> = {
   programming: ['movie-series', 'tv'],
-  promotion: ['start', 'policy', 'process', 'system', 'banner-spec', 'insight', 'copy-guide', 'ops-reference'],
+  promotion: ['start', 'policy', 'process', 'system', 'banner-spec', 'insight', 'copy-guide', 'ops-reference', 'mobile-btv'],
   guide: [],
 }
 

@@ -47,6 +47,7 @@ export const subcategories: Record<Category['id'], Subcategory[]> = {
     { id: 'insight', label: '마케팅 인사이트' },
     { id: 'copy-guide', label: '카피 가이드' },
     { id: 'ops-reference', label: '운영 참고자료' },
+    { id: 'mobile-btv', label: '모바일 B tv' },
   ],
   system: [],
   guide: [],
