@@ -60,7 +60,7 @@ source: "원문 위치"
 | `title` | 사이드바·문서 상단에 보이는 제목 |
 | `code` | 문서 식별자. 챗봇이 근거를 표시할 때, 문서끼리 링크할 때 쓴다 |
 | `category` | `programming` / `promotion` / `guide` — 어느 1단 메뉴에 들어갈지 |
-| `subcategory` | 2단 메뉴. **프로모션**은 `start`(시작하기) · `policy`(정책) · `process`(업무 프로세스) · `system`(시스템 매뉴얼) · `spec`(규격·제약) · `reference`(참조) 중 하나. **편성**은 `movie-series`·`tv`·`animation`·`kids`·`free` 중 하나. 서브메뉴가 없는 카테고리(이용 안내)는 비워 둔다 |
+| `subcategory` | 2단 메뉴. **프로모션**은 `start`(시작하기) · `policy`(정책) · `process`(업무 프로세스) · `system`(시스템 매뉴얼) · `banner-spec`(배너 규격) · `insight`(마케팅 인사이트) · `copy-guide`(카피 가이드) · `ops-reference`(운영 참고자료) · `mobile-btv`(모바일 B tv) 중 하나. **편성**은 `movie-series`(영화/시리즈) · `tv`(TV 방송) 중 하나. 서브메뉴가 없는 카테고리(이용 안내)는 비워 둔다 |
 | `scope` | `PPM 전용` / `PPV 전용` / `공통` — 챗봇이 상품 유형으로 근거를 거를 때 쓴다 |
 | `systems` | 관련 시스템 (`[CBS, ACS]`) |
 | `order` | 서브메뉴 안에서의 정렬 순서 (작을수록 위) |
