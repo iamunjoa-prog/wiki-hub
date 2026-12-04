@@ -3,9 +3,9 @@ title: 노출 구좌 개요
 code: MKI-B-00
 category: promotion
 subcategory: banner-spec
-version: 3
-updatedBy: 구*화
-updatedAt: 2026-11-18
+version: 4
+updatedBy: Btv큐레이션팀
+updatedAt: 2026-12-04
 ownerId: ppc-team
 scope: 공통
 systems: [ACS]
@@ -37,6 +37,7 @@ B tv 화면에서 프로모션이 노출될 수 있는 자리들. 각 구좌는 
 - [롱배너](MKI-B-04)
 - [빅배너](MKI-B-05)
 - [띠배너](MKI-B-06)
+- [풀페이지 배너](MKI-B-07)
 - [오핫콘](MKI-B-11) — 배너 시안을 만들지 않는 구좌
 - [실시간 채널 배너](MKI-B-10) — 미니 EPG / 편성표 / WING UI
 
@@ -44,11 +45,8 @@ B tv 화면에서 프로모션이 노출될 수 있는 자리들. 각 구좌는 
 
 1차 구좌를 클릭한 고객이 **진입하는** 자리다.
 
-- [풀페이지 배너](MKI-B-07)
 - [시놉시스 배너](MKI-B-08)
 - [TV팝업 규격](MKI-B-09)
-
-> **풀페이지 배너는 최초 노출 구좌가 아니다.** 진입 구좌 없이 단독으로 시작하는 유저플로우를 만들지 않는다.
 
 ## 구좌 선택 기준
 
